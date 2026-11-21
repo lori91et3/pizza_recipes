@@ -13,7 +13,9 @@
 # spianata 09/05/2026 [0.80, 0.025, 0.03, 0.08, 1500, 1] buona
 # pizza 26/05/2026 [0.70, 0.035, 0.0021, 0.0, 250, 4] fatto lo staglio 2 ore prima di toglierle da frigo dopo il frigo, pare venuta bene; panetti leggermente giù ma non troppo
 import sys
-import math
+from utils.modello_fisico import calcola_maturazione, ore_reali, ore_maturazione_range
+from utils.calcoli_tempo import fmt, calcola_fasi_tempo
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
 except AttributeError:
@@ -23,46 +25,33 @@ except AttributeError:
 # 1) CONFIG INGREDIENTI  (tutte le percentuali sono sulla farina = baker's %)
 #    Esempio: 0.70 = 70%, 0.025 = 2.5%
 # =============================================================================
-INGREDIENTS_LIST = [0.70, 0.035, 0.0021, 0.0, 240, 2]
+INGREDIENTS_LIST: list[float] = [0.70, 0.035, 0.0021, 0.0, 240, 2]
 
-WATER_PERCENTAGE = INGREDIENTS_LIST[0]  # %  acqua sulla farina      (0.70 = 70%)
-SALT_PERCENTAGE  = INGREDIENTS_LIST[1]  # %  sale sulla farina       (0.025 = 2.5%)
-YEAST_PERCENTAGE = INGREDIENTS_LIST[2]  # %  lievito sulla farina
-OIL_PERCENTAGE   = INGREDIENTS_LIST[3]  # %  olio sulla farina       (0 per pizza)
+WATER_PERCENTAGE: float = INGREDIENTS_LIST[0]  # %  acqua sulla farina      (0.70 = 70%)
+SALT_PERCENTAGE: float  = INGREDIENTS_LIST[1]  # %  sale sulla farina       (0.025 = 2.5%)
+YEAST_PERCENTAGE: float = INGREDIENTS_LIST[2]  # %  lievito sulla farina
+OIL_PERCENTAGE: float   = INGREDIENTS_LIST[3]  # %  olio sulla farina       (0 per pizza)
 
-PANETTO_WEIGHT = INGREDIENTS_LIST[4]    # g  peso obiettivo di un panetto
-PIZZA_NUMBER   = INGREDIENTS_LIST[5]    #    numero di panetti
+PANETTO_WEIGHT: float = INGREDIENTS_LIST[4]    # g  peso obiettivo di un panetto
+PIZZA_NUMBER: int     = int(INGREDIENTS_LIST[5])  #    numero di panetti
 
 # =============================================================================
 # 2) CONFIG FERMENTAZIONE
 # =============================================================================
-TEMP_AMB   = 22.0  # °C  temperatura ambiente di casa  <-- parametro principale da cambiare
-TEMP_FRIGO =  4.0  # °C  temperatura del frigo
-FLOUR_W    =  300  #     forza della farina (W): debole <240, media 240-320, forte >320
+TEMP_AMB: float   = 22.0  # °C  temperatura ambiente di casa  <-- parametro principale da cambiare
+TEMP_FRIGO: float =  4.0  # °C  temperatura del frigo
+FLOUR_W: int      =  300  #     forza della farina (W): debole <240, media 240-320, forte >320
 
 # IMPASTO_ORA è un INPUT dell'utente: tu scegli a che ora vuoi fare l'impasto il G1.
 # Lo script calcola puntata e appretto dalla temperatura, e il frigo riempie il resto.
-IMPASTO_ORA = 20   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
-STESURA_ORA = 19   # h  ora del Giorno 3 in cui stendi (di solito fisso)
-ORA_MIN     =  8   # h  |-- finestra oraria ammessa per IMPASTO_ORA
-ORA_MAX     = 22   # h  |   fuori range = errore
+IMPASTO_ORA: float = 16   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
+STESURA_ORA: float = 18.5   # h  ora (dell'ultimo giorno) in cui stendi
 
-# --- Parametri fisici del modello Q10 (NON toccarli, sono valori di letteratura) ---
-# Ogni fase (T °C, durata h) equivale a: ore * Q10^((T - REF_TEMP)/10) "ore-equivalenti".
-# Lievitazione e maturazione hanno Q10 diversi: il frigo rallenta molto più la
-# lievitazione che la maturazione, ed è per questo che matura senza esplodere.
-# Q10_LIEV e Q10_MATUR sono valori misurati su lievito ed enzimi in laboratorio:
-# non dipendono dalla tua cucina o farina, non richiedono calibrazione personale.
-REF_TEMP  = 20.0  # °C  temperatura di riferimento per le ore-equivalenti
-Q10_LIEV  =  2.2  #     accelerazione LIEVITAZIONE ogni +10 °C  (letteratura: 2.0-2.5)
-Q10_MATUR =  1.5  #     accelerazione MATURAZIONE ogni +10 °C   (letteratura: 1.3-1.7)
-
-# --- Obiettivi biologici (ore-equivalenti a REF_TEMP) ---
-# NON richiedono calibrazione personale: vengono dalle buone pratiche standard.
-# Sono "lavoro biologico" target, non ore reali: le ore reali vengono calcolate
-# e stampate nel report (a 20°C coincidono col valore; a 29°C sono circa la metà).
-PUNTATA_TARGET  = 2.0  # h-eq  riposo + pieghe dopo l'impasto (G1)
-APPRETTO_TARGET = 4.0  # h-eq  riposo palline a tamb prima della stesura (G3)
+# ========================== Limiti ================================
+ORA_MIN: float     =  8   # h  prima di questa ora da errore
+ORA_MAX: float     = 22   # h  dopo questa ora da errore
+GIORNI_TOTALI: int = 2  #    quanti giorni calendario coprono il processo (impasto→cottura)
+# ==================================================================
 
 # =============================================================================
 # 3) CALCOLO INGREDIENTI
@@ -84,59 +73,30 @@ print(f"Oil    = {OIL:.1f} g")
 print(f"Yeast  = {YEAST:.2f} g\n")
 
 # =============================================================================
-# 4) MODELLO Q10: funzioni di base
-# =============================================================================
-def f_liev(temp):
-    return Q10_LIEV ** ((temp - REF_TEMP) / 10.0)
-
-def f_matur(temp):
-    return Q10_MATUR ** ((temp - REF_TEMP) / 10.0)
-
-def ore_reali(target_heq, temp):
-    return target_heq / f_liev(temp)
-
-def ore_maturazione_range(w):
-    if w < 240:  return (6, 12)
-    if w < 280:  return (12, 24)
-    if w < 320:  return (24, 48)
-    if w < 360:  return (48, 72)
-    return (72, 96)
-
-# =============================================================================
-# 5) CALENDARIO (ore dalla mezzanotte di G1)
+# 4) CALENDARIO (ore dalla mezzanotte di G1) — importa funzioni da modello_fisico.py
 #    G1 = 0..24, G2 = 24..48, G3 = 48..72
 # =============================================================================
-ore_punt = ore_reali(PUNTATA_TARGET, TEMP_AMB)
-ore_appr = ore_reali(APPRETTO_TARGET, TEMP_AMB)
+
 if TEMP_AMB >= 35.0:
     ore_punt = 0.0   # troppo caldo: in frigo subito
+else:
+    ore_punt = ore_reali(True, TEMP_AMB)
+ore_appr = ore_reali(False, TEMP_AMB)
 
-t_impasto     = float(IMPASTO_ORA)
-t_stesura     = 48.0 + STESURA_ORA
-t_frigo_start = t_impasto + ore_punt
-t_appretto    = t_stesura - ore_appr
-ore_frigo     = t_appretto - t_frigo_start
+# Calcola timeline e maturazione usando funzioni dal modulo calcoli_tempo
+timeline = calcola_fasi_tempo(IMPASTO_ORA, STESURA_ORA, GIORNI_TOTALI, ore_punt, ore_appr)
+t_impasto = timeline['impasto']
+t_frigo_start = timeline['frigo_start']
+t_appretto = timeline['appretto']
+t_stesura = timeline['stesura']
+ore_frigo = timeline['ore_frigo']
 
-def fmt(t, upper=False):
-    """Formatta ore-dalla-mezzanotte-G1 come 'Gx HH:MM' (arrotonda a 5 min)."""
-    t_min = math.ceil(t * 60 / 5) * 5
-    giorno_idx = int(t_min // (24 * 60))
-    nome = f"G{giorno_idx + 1}"
-    h = int((t_min % (24 * 60)) // 60)
-    m = int(t_min % 60)
-    if upper:
-        return f"{nome} {h:02d}:{m:02d}"
-    return f"{nome:<4} {h:02d}:{m:02d}"
-
-# --- Maturazione: tutto parte dal mixing -------------------------------------
-punt_matur  = ore_punt * f_matur(TEMP_AMB)
-frigo_matur = max(ore_frigo, 0.0) * f_matur(TEMP_FRIGO)
-appr_matur  = ore_appr * f_matur(TEMP_AMB)
-matur_tot   = punt_matur + frigo_matur + appr_matur
+matur_tot = calcola_maturazione(ore_punt, ore_appr, ore_frigo,
+                                 TEMP_AMB, TEMP_FRIGO)
 mat_min, mat_max = ore_maturazione_range(FLOUR_W)
 
 # =============================================================================
-# 6) REPORT
+# 5) REPORT
 # =============================================================================
 errori = []
 if not (ORA_MIN <= IMPASTO_ORA <= ORA_MAX):
@@ -187,7 +147,7 @@ if note:
         print(f"  ! {n}")
 
 # =============================================================================
-# 7) PROCEDURA
+# 6) PROCEDURA
 # =============================================================================
 print("\n" + "=" * 60)
 print("PROCEDURA")
