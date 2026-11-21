@@ -40,8 +40,7 @@ PIZZA_NUMBER: int     = int(INGREDIENTS_LIST[5])  #    numero di panetti
 # =============================================================================
 TEMP_AMB: float   = 19.5  # °C  temperatura ambiente di casa  <-- parametro principale da cambiare
 TEMP_FRIGO: float =  4.0  # °C  temperatura del frigo
-FLOUR_W: int      =  290  #     forza della farina (W): debole <240, media 240-320, forte >320
-
+FLOUR_W: float | tuple[float, float] = (270, 290)  #  forza della farina (W): debole <240, media 240-320, forte >320; oppure range (min, max) del produttore
 # IMPASTO_ORA è un INPUT dell'utente: tu scegli a che ora vuoi fare l'impasto il G1.
 # Lo script calcola puntata e appretto dalla temperatura, e il frigo riempie il resto.
 IMPASTO_ORA: float = 16.20   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
@@ -95,6 +94,10 @@ ore_frigo = timeline['ore_frigo']
 matur_tot = calcola_maturazione(ore_punt, ore_appr, ore_frigo,
                                  TEMP_AMB, TEMP_FRIGO)
 mat_min, mat_max = ore_maturazione_range(FLOUR_W)
+w_min, w_max = FLOUR_W if isinstance(FLOUR_W, tuple) else (FLOUR_W, FLOUR_W)
+griglia: list[float] = sorted({w_min, w_max, *(w for w in range(100, 505, 5) if w_min <= w <= w_max)})
+w_ok: list[float] = [w for w in griglia
+                     if ore_maturazione_range(w)[0] <= matur_tot <= ore_maturazione_range(w)[1]]
 
 # =============================================================================
 # 5) REPORT
@@ -107,7 +110,7 @@ if ore_frigo < 0:
                   "nello span. Riduci PUNTATA_TARGET o APPRETTO_TARGET.")
 
 print("=" * 60)
-print(f"PIANIFICAZIONE  (T amb={TEMP_AMB:.0f}°C, frigo={TEMP_FRIGO:.0f}°C, W={FLOUR_W})")
+print(f"PIANIFICAZIONE  (T amb={TEMP_AMB:.0f}°C, frigo={TEMP_FRIGO:.0f}°C)")
 print("=" * 60)
 
 if errori:
@@ -131,7 +134,7 @@ print(f"  Fuori frigo {fmt(t_appretto)}"
       + ("  (appretto)" if STAGLIO_PRIMA_FRIGO else "  (staglio + palline + appretto)"))
 print(f"  Stesura     {fmt(t_stesura)}")
 
-print(f"\nMATURAZIONE: {matur_tot:.1f} h-eq   (target W{FLOUR_W}: {mat_min}-{mat_max} h-eq)")
+print(f"\nMATURAZIONE: {matur_tot:.1f} h-eq   (target W {FLOUR_W}: {mat_min}-{mat_max} h-eq)")
 if matur_tot < mat_min:
     print(f"  -> poca: {mat_min - matur_tot:.1f} h-eq sotto il minimo ({mat_min}); "
           "anticipa IMPASTO_ORA o usa farina più debole")
@@ -139,7 +142,7 @@ elif matur_tot > mat_max:
     print(f"  -> troppa: {matur_tot - mat_max:.1f} h-eq sopra il massimo ({mat_max}); "
           "posticipa IMPASTO_ORA o usa farina più forte")
 else:
-    print("  -> maturazione nel range per questa farina")
+    print(f"  -> maturazione nel range per questa farina fino al W {w_ok[-1]:g}")
 
 note = []
 if ore_frigo < 12:

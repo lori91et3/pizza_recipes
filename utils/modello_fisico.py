@@ -25,6 +25,11 @@ Q10_MATUR: float =  1.5  #     accelerazione MATURAZIONE ogni +10 °C   (lettera
 PUNTATA_TARGET: float  = 2.0  # h-eq  riposo + pieghe dopo l'impasto
 APPRETTO_TARGET: float = 4.0  # h-eq  riposo palline a temperatura ambiente prima della stesura
 
+# (W massimo escluso, (min, max) h-eq di maturazione); oltre l'ultima soglia: (72, 96)
+SOGLIE_W: list[tuple[float, tuple[int, int]]] = [
+    (240, (6, 12)), (280, (12, 24)), (320, (24, 48)), (360, (48, 72)),
+]
+
 
 # =============================================================================
 # FUNZIONI Q10
@@ -68,15 +73,16 @@ def calcola_maturazione(ore_punt: float, ore_appr: float, ore_frigo: float,
     return punt_matur + frigo_matur + appr_matur
 
 
-def ore_maturazione_range(w: float) -> tuple[int, int]:
+def ore_maturazione_range(w: float | tuple[float, float]) -> tuple[int, int]:
     """
     Range di ore-equivalenti di maturazione in base alla forza della farina W.
 
     Basato su standard internazionali di panificazione.
     W debole <240, media 240-320, forte >320
+    Con un range di W (min, max) calcola il target a entrambi gli estremi e
+    restituisce l'intervallo che copre tutti i W possibili (i target crescono
+    con W, quindi per W intermedi il target sta sempre dentro).
     """
-    if w < 240:  return (6, 12)
-    if w < 280:  return (12, 24)
-    if w < 320:  return (24, 48)
-    if w < 360:  return (48, 72)
-    return (72, 96)
+    estremi = w if isinstance(w, tuple) else (w, w)
+    ranges = [next((r for soglia, r in SOGLIE_W if x < soglia), (72, 96)) for x in estremi]
+    return min(r[0] for r in ranges), max(r[1] for r in ranges)
