@@ -25,7 +25,7 @@ except AttributeError:
 # 1) CONFIG INGREDIENTI  (tutte le percentuali sono sulla farina = baker's %)
 #    Esempio: 0.70 = 70%, 0.025 = 2.5%
 # =============================================================================
-INGREDIENTS_LIST: list[float] = [0.70, 0.035, 0.0021, 0.0, 240, 2]
+INGREDIENTS_LIST: list[float] = [0.70, 0.035, 0.0021, 0.0, 240, 4]
 
 WATER_PERCENTAGE: float = INGREDIENTS_LIST[0]  # %  acqua sulla farina      (0.70 = 70%)
 SALT_PERCENTAGE: float  = INGREDIENTS_LIST[1]  # %  sale sulla farina       (0.025 = 2.5%)
@@ -38,14 +38,15 @@ PIZZA_NUMBER: int     = int(INGREDIENTS_LIST[5])  #    numero di panetti
 # =============================================================================
 # 2) CONFIG FERMENTAZIONE
 # =============================================================================
-TEMP_AMB: float   = 22.0  # °C  temperatura ambiente di casa  <-- parametro principale da cambiare
+TEMP_AMB: float   = 19.5  # °C  temperatura ambiente di casa  <-- parametro principale da cambiare
 TEMP_FRIGO: float =  4.0  # °C  temperatura del frigo
-FLOUR_W: int      =  300  #     forza della farina (W): debole <240, media 240-320, forte >320
+FLOUR_W: int      =  290  #     forza della farina (W): debole <240, media 240-320, forte >320
 
 # IMPASTO_ORA è un INPUT dell'utente: tu scegli a che ora vuoi fare l'impasto il G1.
 # Lo script calcola puntata e appretto dalla temperatura, e il frigo riempie il resto.
-IMPASTO_ORA: float = 16   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
+IMPASTO_ORA: float = 16.20   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
 STESURA_ORA: float = 18.5   # h  ora (dell'ultimo giorno) in cui stendi
+STAGLIO_PRIMA_FRIGO: bool = False  # True = palline fatte a fine puntata, poi in frigo; False = blocco unico in frigo, staglio dopo
 
 # ========================== Limiti ================================
 ORA_MIN: float     =  8   # h  prima di questa ora da errore
@@ -123,16 +124,20 @@ print(f"  Appretto palline (G3): {ore_appr:4.1f} h a {TEMP_AMB:.0f}°C")
 print(f"  Frigo che ne risulta : {ore_frigo:4.1f} h a {TEMP_FRIGO:.0f}°C")
 
 print("\nCALENDARIO:")
-print(f"  Impasto     {fmt(t_impasto)}")
-print(f"  In frigo    {fmt(t_frigo_start)}")
-print(f"  Fuori frigo {fmt(t_appretto)}  (palline + appretto)")
+print(f"  Impasto     {fmt(t_impasto)}  (pieghe ogni 30 min)")
+print(f"  In frigo    {fmt(t_frigo_start)}"
+      + ("  (dopo staglio e palline)" if STAGLIO_PRIMA_FRIGO else "  (blocco unico)"))
+print(f"  Fuori frigo {fmt(t_appretto)}"
+      + ("  (appretto)" if STAGLIO_PRIMA_FRIGO else "  (staglio + palline + appretto)"))
 print(f"  Stesura     {fmt(t_stesura)}")
 
 print(f"\nMATURAZIONE: {matur_tot:.1f} h-eq   (target W{FLOUR_W}: {mat_min}-{mat_max} h-eq)")
 if matur_tot < mat_min:
-    print("  -> poca: anticipa IMPASTO_ORA o usa farina più debole")
+    print(f"  -> poca: {mat_min - matur_tot:.1f} h-eq sotto il minimo ({mat_min}); "
+          "anticipa IMPASTO_ORA o usa farina più debole")
 elif matur_tot > mat_max:
-    print("  -> troppa: posticipa IMPASTO_ORA o usa farina più forte")
+    print(f"  -> troppa: {matur_tot - mat_max:.1f} h-eq sopra il massimo ({mat_max}); "
+          "posticipa IMPASTO_ORA o usa farina più forte")
 else:
     print("  -> maturazione nel range per questa farina")
 
@@ -149,18 +154,19 @@ if note:
 # =============================================================================
 # 6) PROCEDURA
 # =============================================================================
-print("\n" + "=" * 60)
-print("PROCEDURA")
-print("=" * 60)
-print(f"{fmt(t_impasto, upper=True)} — IMPASTO: sciogli lievito in acqua, aggiungi farina, "
-      "impasta. Aggiungi sale a metà incordatura, olio alla fine.")
-if ore_punt > 0:
-    print(f"   Puntata {ore_punt:.1f} h a tamb con pieghe ogni 30 min, poi in frigo.")
-else:
-    print("   In frigo subito (fa troppo caldo).")
-print(f"   FRIGO {ore_frigo:.0f} h.")
-print(f"{fmt(t_appretto, upper=True)} — fuori dal frigo: staglio, palline, "
-      f"appretto {ore_appr:.1f} h a tamb.")
-print(f"{fmt(t_stesura, upper=True)} — STESURA.")
+
+#print("\n" + "=" * 60)
+#print("PROCEDURA")
+#print("=" * 60)
+#print(f"{fmt(t_impasto, upper=True)} — IMPASTO: sciogli lievito in acqua, aggiungi farina, "
+#      "impasta. Aggiungi sale a metà incordatura, olio alla fine.")
+#if ore_punt > 0:
+#    print(f"   Puntata {ore_punt:.1f} h a tamb con pieghe ogni 30 min, poi in frigo.")
+#else:
+#    print("   In frigo subito (fa troppo caldo).")
+#print(f"   FRIGO {ore_frigo:.0f} h.")
+#print(f"{fmt(t_appretto, upper=True)} — fuori dal frigo: staglio, palline, "
+#      f"appretto {ore_appr:.1f} h a tamb.")
+#print(f"{fmt(t_stesura, upper=True)} — STESURA.")
 
 
