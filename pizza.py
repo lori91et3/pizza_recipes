@@ -13,7 +13,8 @@
 # spianata 09/05/2026 [0.80, 0.025, 0.03, 0.08, 1500, 1] buona
 # pizza 26/05/2026 [0.70, 0.035, 0.0021, 0.0, 250, 4] fatto lo staglio 2 ore prima di toglierle da frigo dopo il frigo, pare venuta bene; panetti leggermente giù ma non troppo
 import sys
-from utils.modello_fisico import calcola_maturazione, ore_reali, ore_maturazione_range
+from typing import Literal
+from utils.modello_fisico import simula_processo, ore_maturazione_range, Y_RIF, FATTORE_FRESCO_EQ
 from utils.calcoli_tempo import fmt, calcola_fasi_tempo
 
 try:
@@ -46,6 +47,13 @@ FLOUR_W: float | tuple[float, float] = (270, 290)  #  forza della farina (W): de
 IMPASTO_ORA: float = 16.20   # h  ora del Giorno 1 in cui fai l'impasto  [ORA_MIN..ORA_MAX]
 STESURA_ORA: float = 18.5   # h  ora (dell'ultimo giorno) in cui stendi
 STAGLIO_PRIMA_FRIGO: bool = False  # True = palline fatte a fine puntata, poi in frigo; False = blocco unico in frigo, staglio dopo
+TIPO_LIEVITO: Literal["fresco", "secco"] = "fresco"  # tipo di lievito a cui si riferisce YEAST_PERCENTAGE
+
+# --- Misure (None / 0 = non misurato: il modello ignora la dinamica della temperatura) ---
+T_IMPASTO_INIZIALE: float | None = None  # °C  temperatura al cuore a fine impastatura, all'inizio della puntata (None = TEMP_AMB)
+T_IMPASTO_PRE_FRIGO: float | None = None  # °C  temperatura al cuore subito prima di metterlo in frigo (None = prevista dal modello)
+TAU_BLOCCO_H: float  = 0.0  # h  costante di tempo dell'impasto in blocco unico (0 = cambio di temperatura istantaneo)
+TAU_PALLINE_H: float = 0.0  # h  costante di tempo delle palline: appretto, e frigo se STAGLIO_PRIMA_FRIGO
 
 # ========================== Limiti ================================
 ORA_MIN: float     =  8   # h  prima di questa ora da errore
@@ -70,20 +78,25 @@ print(f"Flour  = {FLOUR:.0f} g")
 print(f"Water  = {WATER:.0f} g")
 print(f"Salt   = {SALT:.1f} g")
 print(f"Oil    = {OIL:.1f} g")
-print(f"Yeast  = {YEAST:.2f} g\n")
+print(f"Yeast  = {YEAST:.2f} g ({TIPO_LIEVITO})\n")
 
 # =============================================================================
 # 4) CALENDARIO (ore dalla mezzanotte di G1) — importa funzioni da modello_fisico.py
 #    G1 = 0..24, G2 = 24..48, G3 = 48..72
 # =============================================================================
 
-if TEMP_AMB >= 35.0:
-    ore_punt = 0.0   # troppo caldo: in frigo subito
-else:
-    ore_punt = ore_reali(True, TEMP_AMB)
-ore_appr = ore_reali(False, TEMP_AMB)
+durata_totale: float = (GIORNI_TOTALI - 1) * 24.0 + STESURA_ORA - IMPASTO_ORA
+lievito_fresco_eq: float = YEAST_PERCENTAGE * FATTORE_FRESCO_EQ[TIPO_LIEVITO]
+processo = simula_processo(durata_totale, TEMP_AMB, TEMP_FRIGO,
+                           TEMP_AMB if T_IMPASTO_INIZIALE is None else T_IMPASTO_INIZIALE,
+                           lievito_fresco_eq / Y_RIF, TAU_BLOCCO_H, TAU_PALLINE_H,
+                           STAGLIO_PRIMA_FRIGO, T_IMPASTO_PRE_FRIGO)
+ore_punt = processo['ore_punt']
+ore_appr = processo['ore_appr']
+matur_tot = processo['matur']
+liev_tot = processo['liev_punt'] + processo['liev_frigo'] + processo['liev_appr']
 
-# Calcola timeline e maturazione usando funzioni dal modulo calcoli_tempo
+# Calendario a partire dalle durate simulate (calcoli_tempo)
 timeline = calcola_fasi_tempo(IMPASTO_ORA, STESURA_ORA, GIORNI_TOTALI, ore_punt, ore_appr)
 t_impasto = timeline['impasto']
 t_frigo_start = timeline['frigo_start']
@@ -91,8 +104,6 @@ t_appretto = timeline['appretto']
 t_stesura = timeline['stesura']
 ore_frigo = timeline['ore_frigo']
 
-matur_tot = calcola_maturazione(ore_punt, ore_appr, ore_frigo,
-                                 TEMP_AMB, TEMP_FRIGO)
 mat_min, mat_max = ore_maturazione_range(FLOUR_W)
 w_min, w_max = FLOUR_W if isinstance(FLOUR_W, tuple) else (FLOUR_W, FLOUR_W)
 griglia: list[float] = sorted({w_min, w_max, *(w for w in range(100, 505, 5) if w_min <= w <= w_max)})
@@ -144,7 +155,11 @@ elif matur_tot > mat_max:
 else:
     print(f"  -> maturazione nel range per questa farina fino al W {w_ok[-1]:g}")
 
+print(f"\nLIEVITAZIONE: {liev_tot:.1f} h-eq   (puntata {processo['liev_punt']:.1f}"
+      f" + frigo {processo['liev_frigo']:.1f} + appretto {processo['liev_appr']:.1f})")
 note = []
+if TAU_BLOCCO_H == 0 or TAU_PALLINE_H == 0:
+    note.append("costanti di tempo non misurate (0): la temperatura dell'impasto cambia di colpo")
 if ore_frigo < 12:
     note.append(f"frigo solo {ore_frigo:.1f} h: anticipa IMPASTO_ORA per allungarlo")
 if TEMP_AMB >= 24:

@@ -5,6 +5,9 @@ Parametri fisici e funzioni per calcolare lievitazione e maturazione
 in base alla temperatura, usando il coefficiente Q10 dalla letteratura.
 """
 
+import math
+from typing import TypedDict
+
 # =============================================================================
 # PARAMETRI FISICI DEL MODELLO Q10
 # =============================================================================
@@ -25,6 +28,19 @@ Q10_MATUR: float =  1.5  #     accelerazione MATURAZIONE ogni +10 °C   (lettera
 PUNTATA_TARGET: float  = 2.0  # h-eq  riposo + pieghe dopo l'impasto
 APPRETTO_TARGET: float = 4.0  # h-eq  riposo palline a temperatura ambiente prima della stesura
 
+# --- Lievito ---
+# Y_RIF: dose di lievito FRESCO sulla farina per cui valgono PUNTATA_TARGET e APPRETTO_TARGET.
+# E' una CONVENZIONE, non una misura né un valore di letteratura: fissa a quale dose
+# corrispondono 2 e 4 h-eq. Il valore è arbitrario (coincide con la dose della ricetta
+# di partenza solo per continuità): cambiarlo sposta tutte le durate di puntata e appretto.
+# Con più lievito le ore si accorciano in proporzione alla dose.
+Y_RIF: float = 0.0021
+# Grammi di lievito fresco equivalenti a 1 g del tipo indicato (secco: indicativo, 2.5-3)
+FATTORE_FRESCO_EQ: dict[str, float] = {"fresco": 1.0, "secco": 3.0}
+
+DT_H: float    = 1 / 60  # h  passo di integrazione (1 minuto)
+MAX_ORE: float = 500.0   # h  limite di sicurezza della simulazione
+
 # (W massimo escluso, (min, max) h-eq di maturazione); oltre l'ultima soglia: (72, 96)
 SOGLIE_W: list[tuple[float, tuple[int, int]]] = [
     (240, (6, 12)), (280, (12, 24)), (320, (24, 48)), (360, (48, 72)),
@@ -44,33 +60,114 @@ def f_matur(temp: float) -> float:
     return Q10_MATUR ** ((temp - REF_TEMP) / 10.0)
 
 
-def ore_reali(puntata_notapretto: bool, temp: float) -> float:
-    """Converte ore-equivalenti a REF_TEMP in ore reali a temperatura T."""
-    if puntata_notapretto is True:
-        target_heq = PUNTATA_TARGET
-    elif puntata_notapretto is False:
-        target_heq = APPRETTO_TARGET
-    else:
-        raise ValueError("puntata_notapretto deve essere True (puntata) o False (appretto)")
-    return target_heq / f_liev(temp)
+class Processo(TypedDict):
+    ore_punt: float     # h reali di puntata
+    ore_frigo: float    # h reali di frigo (negativo = non realizzabile)
+    ore_appr: float     # h reali di appretto
+    liev_punt: float    # h-eq di lievitazione in puntata
+    liev_frigo: float   # h-eq di lievitazione in frigo
+    liev_appr: float    # h-eq di lievitazione in appretto
+    matur: float        # h-eq di maturazione totale (puntata + frigo + appretto)
 
 
-def calcola_maturazione(ore_punt: float, ore_appr: float, ore_frigo: float,
-                        temp_amb: float, temp_frigo: float) -> float:
+def _integra(t_iniz: float, t_env: float, tau: float, lievito_rel: float,
+             durata: float | None = None,
+             target_liev: float | None = None) -> tuple[float, float, float, float]:
     """
-    Calcola la maturazione totale in ore-equivalenti a REF_TEMP.
+    Fa evolvere un impasto a passi di DT_H in un ambiente a temperatura t_env.
+
+    La temperatura dell'impasto tende a t_env con costante di tempo tau
+    (tau = 0: cambio istantaneo). Si ferma dopo `durata` ore oppure quando la
+    lievitazione raggiunge `target_liev`.
+
+    Returns:
+        (ore effettive, temperatura finale dell'impasto, lievitazione, maturazione)
+    """
+    t, ore, liev, matur = t_iniz, 0.0, 0.0, 0.0
+    while ore < MAX_ORE:
+        dt = DT_H if durata is None else min(DT_H, durata - ore)
+        if dt <= 0:
+            break
+        t_new = t_env + (t - t_env) * (math.exp(-dt / tau) if tau > 0 else 0.0)
+        t_med = t_new if tau <= 0 else (t + t_new) / 2
+        dl = lievito_rel * f_liev(t_med) * dt
+        dm = f_matur(t_med) * dt
+        if target_liev is not None and liev + dl >= target_liev:
+            frac = (target_liev - liev) / dl
+            dt, dl, dm = dt * frac, dl * frac, dm * frac
+            t_new = t_env + (t - t_env) * (math.exp(-dt / tau) if tau > 0 else 0.0)
+            ore, liev, matur, t = ore + dt, liev + dl, matur + dm, t_new
+            break
+        ore, liev, matur, t = ore + dt, liev + dl, matur + dm, t_new
+    else:
+        raise ValueError("lievitazione obiettivo non raggiunta")
+    return ore, t, liev, matur
+
+
+def simula_processo(durata_totale: float, temp_amb: float, temp_frigo: float,
+                    temp_iniziale: float, lievito_rel: float, tau_blocco: float,
+                    tau_palline: float, staglio_prima_frigo: bool,
+                    temp_ingresso_frigo: float | None = None) -> Processo:
+    """
+    Simula puntata, frigo e appretto tra l'impasto e la stesura.
+
+    La puntata dura finché la lievitazione raggiunge PUNTATA_TARGET, l'appretto
+    finché raggiunge APPRETTO_TARGET (con l'impasto che parte freddo di frigo e
+    si scalda), il frigo riempie il resto di `durata_totale`.
 
     Args:
-        ore_punt: durata puntata in ore reali
-        ore_appr: durata appretto in ore reali
-        ore_frigo: durata frigo in ore reali
+        durata_totale: ore tra impasto e stesura
         temp_amb: temperatura ambiente (°C)
-        temp_frigo: temperatura frigo (°C)
+        temp_frigo: temperatura del frigo (°C)
+        temp_iniziale: temperatura dell'impasto a fine impastatura (°C)
+        lievito_rel: lievito (fresco equivalente) diviso Y_RIF
+        tau_blocco: costante di tempo dell'impasto in blocco unico (h; 0 = istantaneo)
+        tau_palline: costante di tempo delle palline (h; 0 = istantaneo)
+        staglio_prima_frigo: True = palline già formate in frigo
+        temp_ingresso_frigo: temperatura misurata all'ingresso in frigo (°C); se
+            data sostituisce quella prevista dalla simulazione della puntata
     """
-    punt_matur = ore_punt * f_matur(temp_amb)
-    frigo_matur = max(ore_frigo, 0.0) * f_matur(temp_frigo)
-    appr_matur = ore_appr * f_matur(temp_amb)
-    return punt_matur + frigo_matur + appr_matur
+    if temp_amb >= 35.0:   # troppo caldo: in frigo subito
+        ore_punt, t_in, liev_punt, matur_punt = 0.0, temp_iniziale, 0.0, 0.0
+    else:
+        ore_punt, t_in, liev_punt, matur_punt = _integra(
+            temp_iniziale, temp_amb, tau_blocco, lievito_rel, target_liev=PUNTATA_TARGET)
+    if temp_ingresso_frigo is not None:
+        t_in = temp_ingresso_frigo
+    tau_frigo = tau_palline if staglio_prima_frigo else tau_blocco
+
+    def frigo_e_appretto(ore_appr: float) -> tuple[float, float, float]:
+        """(liev frigo, liev appretto, matur frigo + appretto) se l'appretto dura ore_appr."""
+        _, t_out, liev_f, matur_f = _integra(t_in, temp_frigo, tau_frigo, lievito_rel,
+                                             durata=durata_totale - ore_punt - ore_appr)
+        _, _, liev_a, matur_a = _integra(t_out, temp_amb, tau_palline, lievito_rel,
+                                         durata=ore_appr)
+        return liev_f, liev_a, matur_f + matur_a
+
+    d_max = max(durata_totale - ore_punt, 0.0)
+    if frigo_e_appretto(d_max)[1] < APPRETTO_TARGET:
+        # Non realizzabile: stima delle ore di appretto mancanti a temperatura ambiente
+        mancano = (APPRETTO_TARGET - frigo_e_appretto(d_max)[1]) / (lievito_rel * f_liev(temp_amb))
+        ore_appr = d_max + mancano
+    else:
+        lo, hi = 0.0, d_max
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if frigo_e_appretto(mid)[1] < APPRETTO_TARGET:
+                lo = mid
+            else:
+                hi = mid
+        ore_appr = hi
+    liev_frigo, liev_appr, matur_fa = frigo_e_appretto(min(ore_appr, d_max))
+    return {
+        'ore_punt': ore_punt,
+        'ore_frigo': durata_totale - ore_punt - ore_appr,
+        'ore_appr': ore_appr,
+        'liev_punt': liev_punt,
+        'liev_frigo': liev_frigo,
+        'liev_appr': liev_appr,
+        'matur': matur_punt + matur_fa,
+    }
 
 
 def ore_maturazione_range(w: float | tuple[float, float]) -> tuple[int, int]:
