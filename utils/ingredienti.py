@@ -17,6 +17,7 @@ TipoRicetta = Literal["diretto", "biga"]
 @dataclass(frozen=True)
 class Ricetta:
     """Percentuali sulla farina (0.70 = 70%) e formato dei panetti."""
+
     acqua: float = 0.70           # acqua totale (biga + rinfresco)
     sale: float = 0.035
     lievito: float = 0.0021       # lievito totale (biga + rinfresco)
@@ -35,6 +36,7 @@ class Ricetta:
 @dataclass(frozen=True)
 class Biga:
     """Quantità in grammi."""
+
     peso: float
     farina: float
     acqua: float
@@ -44,6 +46,7 @@ class Biga:
 @dataclass(frozen=True)
 class Rinfresco:
     """Quantità in grammi (il peso comprende anche sale, olio e malto)."""
+
     peso: float
     farina: float
     acqua: float
@@ -53,6 +56,7 @@ class Rinfresco:
 @dataclass(frozen=True)
 class Ingredienti:
     """Quantità in grammi. `lievito` è il totale (biga + rinfresco)."""
+
     peso_impasto: float
     farina: float
     acqua: float
@@ -108,6 +112,7 @@ def calcola_ingredienti(r: Ricetta) -> Ingredienti:
 
 
 def report_ingredienti(ing: Ingredienti) -> str:
+    """Testo con le quantità in grammi (e biga e rinfresco, se presenti)."""
     righe = [
         f"Dough weight = {ing.peso_impasto:.0f} g",
         f"Flour  = {ing.farina:.0f} g",

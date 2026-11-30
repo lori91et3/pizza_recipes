@@ -12,7 +12,7 @@ gui_utils/archivio.py). Avvio: python gui.py
 
 import tkinter as tk
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from tkinter import ttk
 
 from gui_utils import archivio
@@ -27,7 +27,7 @@ from gui_utils.storico import Storico
 from gui_utils.timeline import Timeline
 from gui_utils.tooltip import Tooltip
 from utils.ingredienti import Ricetta, calcola_ingredienti, report_ingredienti
-from utils.misure import MisureModello, adatta_volume, da_misure, righe_adattamento
+from utils.misure import GIORNI_MAX, MisureModello, adatta_volume, da_misure, righe_adattamento
 from utils.pianificazione import Parametri, pianifica, report_piano
 
 R0, P0 = Ricetta(), Parametri()
@@ -46,6 +46,8 @@ class App(ttk.Frame):
         self.c = Campi()
         self.prova = archivio.avvia()
         self.nota = tk.StringVar()
+        self._applicando = False                  # True mentre si caricano i campi di una prova
+        self._imp_prec: date | None = None        # giorno dell'impasto prima dell'ultima modifica
         self.grid(sticky="nsew")
         root.columnconfigure(0, weight=1)
         root.rowconfigure(0, weight=1)
@@ -65,6 +67,7 @@ class App(ttk.Frame):
         self._applica_prova(self.prova)
         for chiave in ("bloccato", "tipo_ricetta"):
             self.c.vars[chiave].trace_add("write", lambda *_: self._aggiorna_stati())
+        self.c.vars["impasto_data"].trace_add("write", lambda *_: self._impasto_cambiato())
         self._aggiorna_stati()
         root.bind("<Return>", lambda _e: self.calcola())
         root.protocol("WM_DELETE_WINDOW", self._chiudi)
@@ -137,13 +140,14 @@ class App(ttk.Frame):
         r = c.num(f, r, "temp_frigo", "T frigo (°C)", P0.temp_frigo)
         r = c.num(f, r, "w_min", "W farina (min)", w_min)
         r = c.num(f, r, "w_max", "W farina (max, opz.)", w_max)
-        r = c.ora(f, r, "impasto_ora", "Ora impasto G1", P0.impasto_ora)
-        r = c.ora(f, r, "stesura_ora", "Ora stesura", P0.stesura_ora)
-        r = c.num(f, r, "giorni_totali", "Giorni totali", P0.giorni_totali)
+        oggi = date.today()
+        r = c.data_ora(f, r, "impasto_ora", "Impasto", P0.impasto_ora, "impasto_data", oggi)
+        r = c.data_ora(f, r, "stesura_ora", "Stesura", P0.stesura_ora, "stesura_data",
+                       oggi + timedelta(days=P0.giorni_totali - 1), self._data_g1)
         c.spunta(f, "staglio", "Staglio prima del frigo", P0.staglio_prima_frigo
                  ).grid(row=r, column=0, columnspan=2, sticky="w")
 
-        self.misure = PannelloMisure(dx, self._salva, self._giorno_oggi, lambda: self.prova.data)
+        self.misure = PannelloMisure(dx, self._salva, self._giorno_oggi, self._data_g1)
         self.misure.pack(fill="x", pady=(0, 6))
 
         # i limiti orari si modificano dal menu Impostazioni, ma restano nei dati salvati
@@ -187,17 +191,52 @@ class App(ttk.Frame):
         self.c.abilita("biga", not bloccato and biga)
 
     # ---------------------------------------------------------------- prove
+    def _leggi_data(self, chiave: str) -> date | None:
+        """Data del campo `chiave`, o None se non è valida."""
+        try:
+            return self.c.data(chiave)
+        except ValueError:
+            return None
+
+    def _data_g1(self) -> date:
+        """Data del giorno 1 (il giorno dell'impasto); la data della prova se non è valida."""
+        return self._leggi_data("impasto_data") or self.prova.data
+
     def _giorno_oggi(self) -> int:
-        """Giorno (1 = giorno della prova) da proporre per le nuove misure."""
-        return max(1, min(7, (date.today() - self.prova.data).days + 1))
+        """Giorno (1 = giorno dell'impasto) da proporre per le nuove misure."""
+        return max(1, min(7, (date.today() - self._data_g1()).days + 1))
+
+    def _impasto_cambiato(self) -> None:
+        """Quando si cambia il giorno dell'impasto sposta la stesura dello stesso numero di giorni."""
+        nuova = self._leggi_data("impasto_data")
+        stesura = self._leggi_data("stesura_data")
+        if not self._applicando and nuova and self._imp_prec and stesura:
+            spostata = stesura + (nuova - self._imp_prec)
+            self.c.vars["stesura_data"].set(spostata.isoformat())
+        self._imp_prec = nuova
 
     def _applica_prova(self, p: archivio.Prova) -> None:
-        """Mostra nei campi i dati della prova `p`."""
-        archivio.applica(p.vars, self.c.vars)
-        self.nota.set(p.nota)
-        self.misure.set(p.misure)
-        self.lbl_prova.configure(text=f"Prova del {p.etichetta(con_nota=False)}")
-        self._aggiorna_stati()
+        """Mostra nei campi i dati della prova `p`. Le prove salvate senza date (con i giorni
+        totali) ricevono le date: impasto il giorno della prova, stesura dopo i giorni indicati."""
+        self._applicando = True
+        try:
+            archivio.applica(p.vars, self.c.vars)
+            if "impasto_data" not in p.vars:
+                try:
+                    giorni = int(float(str(p.vars.get("giorni_totali", P0.giorni_totali))
+                                       .replace(",", ".")))
+                except ValueError:
+                    giorni = P0.giorni_totali
+                self.c.vars["impasto_data"].set(p.data.isoformat())
+                self.c.vars["stesura_data"].set(
+                    (p.data + timedelta(days=max(giorni, 1) - 1)).isoformat())
+            self.nota.set(p.nota)
+            self.misure.set(p.misure)
+            self.lbl_prova.configure(text=f"Prova del {p.etichetta(con_nota=False)}")
+            self._aggiorna_stati()
+        finally:
+            self._applicando = False
+        self._imp_prec = self._leggi_data("impasto_data")
 
     def _salva(self) -> None:
         """Scrive la prova corrente (campi, misure, nota) nell'archivio."""
@@ -207,9 +246,16 @@ class App(ttk.Frame):
         archivio.salva_prova(self.prova)
 
     def _nuova(self) -> None:
-        """Salva la prova corrente e ne inizia una nuova: stesse impostazioni, senza misure."""
+        """Salva la prova corrente e ne inizia una nuova: stesse impostazioni, senza misure,
+        con l'impasto oggi e la stesura dopo lo stesso numero di giorni."""
         self._salva()
-        self.prova = archivio.nuova_prova(archivio.valori(self.c.vars))
+        valori = archivio.valori(self.c.vars)
+        impasto, stesura = self._leggi_data("impasto_data"), self._leggi_data("stesura_data")
+        if impasto and stesura:
+            oggi = date.today()
+            valori["impasto_data"] = oggi.isoformat()
+            valori["stesura_data"] = (oggi + (stesura - impasto)).isoformat()
+        self.prova = archivio.nuova_prova(valori)
         self._applica_prova(self.prova)
         self.calcola()
 
@@ -244,12 +290,18 @@ class App(ttk.Frame):
         """Parametri del processo dai campi (senza le misure, che si aggiungono dopo)."""
         n, ora = self.c.n, self.c.ora_val
         w_min, w_max = n("w_min"), n("w_max", True)
+        impasto_ora, stesura_ora = ora("impasto_ora"), ora("stesura_ora")
+        giorni = (self.c.data("stesura_data") - self.c.data("impasto_data")).days + 1
+        if giorni < 1 or (giorni - 1) * 24 + stesura_ora <= impasto_ora:
+            raise ValueError("la stesura deve essere dopo l'impasto")
+        if giorni > GIORNI_MAX:
+            raise ValueError(f"il processo dura {giorni} giorni (massimo {GIORNI_MAX}): "
+                             "controlla le date di impasto e stesura")
         return Parametri(
             temp_amb=n("temp_amb"), temp_frigo=n("temp_frigo"),
             flour_w=w_min if w_max is None or w_max == w_min
             else (min(w_min, w_max), max(w_min, w_max)),
-            impasto_ora=ora("impasto_ora"), stesura_ora=ora("stesura_ora"),
-            giorni_totali=int(n("giorni_totali")),
+            impasto_ora=impasto_ora, stesura_ora=stesura_ora, giorni_totali=giorni,
             staglio_prima_frigo=bool(self.c.vars["staglio"].get()),
             ora_min=ora("ora_min"), ora_max=ora("ora_max"))
 

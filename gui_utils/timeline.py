@@ -15,7 +15,10 @@ COLORI_FASI = {"Puntata": "#f0a04b", "Frigo": "#6fb7e9", "Appretto": "#7bc47f"}
 
 
 class Timeline(tk.Canvas):
+    """Canvas con le fasi del processo lungo l'asse del tempo e le frecce sugli eventi."""
+
     def __init__(self, parent: tk.Widget) -> None:
+        """Crea il canvas; si ridisegna quando cambia la larghezza."""
         super().__init__(parent, height=Y_ASSE + 34, background=SFONDO, highlightthickness=0)
         self.f = tkfont.nametofont("TkDefaultFont")
         self.fb = self.f.copy()
@@ -27,20 +30,24 @@ class Timeline(tk.Canvas):
         self.bind("<Configure>", self._su_configure)
 
     def mostra(self, piano: Piano, staglio_prima_frigo: bool) -> None:
+        """Mostra il calendario di `piano`; `staglio_prima_frigo` cambia le note degli eventi."""
         self._piano, self._staglio, self._msg = piano, staglio_prima_frigo, ""
         self._disegna()
 
     def vuoto(self, messaggio: str = "") -> None:
+        """Svuota la timeline, con un messaggio al centro."""
         self._piano, self._msg = None, messaggio
         self._disegna()
 
     def _su_configure(self, e: tk.Event) -> None:
+        """Ridisegna quando cambia la larghezza."""
         if e.width != self._larg:
             self._larg = e.width
             self._disegna()
 
     # ------------------------------------------------------------- disegno
     def _disegna(self) -> None:
+        """Disegna le tre fasi, le frecce degli eventi e l'asse del tempo."""
         self.delete("all")
         if self._larg < 200:
             return
@@ -56,6 +63,7 @@ class Timeline(tk.Canvas):
         larg = self._larg - 2 * MARGINE
 
         def x(ore: float) -> float:
+            """Ora (h dalla mezzanotte di G1) -> coordinata x."""
             return MARGINE + (ore - t0) / (t1 - t0) * larg
 
         pr = self._piano.processo

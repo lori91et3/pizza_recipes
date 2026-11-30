@@ -2,9 +2,11 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from datetime import date
 from tkinter import messagebox, ttk
 
 from gui_utils.archivio import Prova, elenca_prove, elimina_prova
+from gui_utils.calendario import formatta_data
 from gui_utils.grafico_temperature import GraficoTemperature
 from utils.misure import MisureModello, da_misure, formatta_ora, leggi_punti, ore_da_dict
 
@@ -25,6 +27,20 @@ def _ora(vars_: dict, chiave: str) -> float | None:
         return None
 
 
+def _quando(vars_: dict) -> str:
+    """'Impasto: lun 30/11/2026 16:12, stesura: mar 01/12/2026 18:30'; vuoto se mancano le date."""
+    try:
+        pezzi = []
+        for nome, data, ora in (("Impasto", "impasto_data", "impasto_ora"),
+                                ("stesura", "stesura_data", "stesura_ora")):
+            giorno = formatta_data(date.fromisoformat(str(vars_[data])))
+            h, m = int(float(vars_[ora + "_h"])), int(float(vars_[ora + "_m"]))
+            pezzi.append(f"{nome}: {giorno} {h:02d}:{m:02d}")
+        return ", ".join(pezzi)
+    except (KeyError, ValueError):
+        return ""
+
+
 def descrivi(p: Prova) -> tuple[list[str], MisureModello | None, float, float]:
     """(righe di testo, misure elaborate o None, T ambiente, T frigo) per una prova."""
     v = p.vars
@@ -39,6 +55,9 @@ def descrivi(p: Prova) -> tuple[list[str], MisureModello | None, float, float]:
             + (f"-{v['w_max']}" if v.get("w_max") else ""),
             f"Staglio prima del frigo: {'sì' if v.get('staglio') else 'no'}",
         ]
+        quando = _quando(v)
+        if quando:
+            righe.insert(2, quando)
     m = p.misure
     try:
         for nome, chiave in (("Prima del frigo", "prima"), ("In frigo", "frigo"),

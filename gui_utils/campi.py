@@ -1,9 +1,12 @@
-"""Costruzione e lettura dei campi del modulo (numeri, scelte, spunte, orari)."""
+"""Costruzione e lettura dei campi del modulo (numeri, scelte, spunte, orari, date)."""
 
 import tkinter as tk
+from collections.abc import Callable
+from datetime import date
 from tkinter import ttk
 
 from gui_utils.aiuti import AIUTI
+from gui_utils.calendario import SelettoreDataOra
 from gui_utils.tooltip import Tooltip
 
 
@@ -97,6 +100,26 @@ class Campi:
             Tooltip(s, AIUTI[chiave])
         return riga + 1
 
+    def definisci_data(self, chiave: str, giorno: date) -> None:
+        """Crea la variabile di una data (testo ISO), se non esiste già."""
+        if chiave not in self.vars:
+            self.vars[chiave] = tk.StringVar(value=giorno.isoformat())
+
+    def data_ora(self, f: tk.Widget, riga: int, chiave: str, etichetta: str, ore: float,
+                 chiave_data: str, giorno: date,
+                 minima: Callable[[], date | None] | None = None) -> int:
+        """Data (con calendario a comparsa) e ora in due blocchi; `chiave` è la chiave
+        dell'ora (`<chiave>_h`, `<chiave>_m`) e dei suggerimenti, `chiave_data` quella della data."""
+        self._etichetta(f, riga, chiave, etichetta)
+        self.definisci_ora(chiave, ore)
+        self.definisci_data(chiave_data, giorno)
+        selettore = SelettoreDataOra(f, self.vars[chiave_data], self.vars[chiave + "_h"],
+                                     self.vars[chiave + "_m"], minima)
+        selettore.grid(row=riga, column=1, padx=(8, 0), sticky="w")
+        for w in selettore.winfo_children():
+            Tooltip(w, AIUTI[chiave])
+        return riga + 1
+
     # ----------------------------------------------------------------- stati
     def abilita(self, gruppo: str, attivo: bool) -> None:
         """Abilita o disabilita tutti i widget del gruppo."""
@@ -118,6 +141,13 @@ class Campi:
             return float(s)
         except ValueError:
             raise ValueError(f"valore non numerico in '{chiave}': {s!r}") from None
+
+    def data(self, chiave: str) -> date:
+        """Data dal campo `chiave` (testo ISO); ValueError se non è valida."""
+        try:
+            return date.fromisoformat(str(self.vars[chiave].get()))
+        except ValueError:
+            raise ValueError(f"data non valida in '{chiave}'") from None
 
     def ora_val(self, chiave: str) -> float:
         """Ora del giorno (ore decimali) dai due blocchi."""

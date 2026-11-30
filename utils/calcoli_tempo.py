@@ -10,6 +10,8 @@ from typing import TypedDict
 
 
 class FasiTempo(TypedDict):
+    """Momenti chiave del processo (ore dalla mezzanotte di G1) e ore di frigo."""
+
     impasto: float
     frigo_start: float
     appretto: float

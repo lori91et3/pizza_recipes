@@ -7,7 +7,7 @@ from tkinter import ttk
 
 from gui_utils.aiuti import AIUTI
 from gui_utils.tooltip import Tooltip
-from utils.misure import ore_da_dict
+from utils.misure import GIORNI_MAX, ore_da_dict
 
 ROSSO = "#b00020"
 SEZIONI = {"prima": "Prima del frigo", "frigo": "In frigo", "dopo": "Fuori frigo (appretto)"}
@@ -27,7 +27,7 @@ class OraGiorno(ttk.Frame):
         super().__init__(parent)
         self.vars = {k: tk.StringVar(value=str(dati.get(k, ""))) for k in ("g", "h", "m")}
         ttk.Label(self, text="G").pack(side="left")
-        ttk.Spinbox(self, from_=1, to=7, width=2, textvariable=self.vars["g"]
+        ttk.Spinbox(self, from_=1, to=GIORNI_MAX, width=2, textvariable=self.vars["g"]
                     ).pack(side="left", padx=(0, 4))
         ttk.Spinbox(self, from_=0, to=23, width=3, wrap=True, format="%02.0f",
                     textvariable=self.vars["h"]).pack(side="left")

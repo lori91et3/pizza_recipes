@@ -32,11 +32,12 @@ AIUTI: dict[str, str] = {
              "forte >320. Se il produttore dà un range, qui va il minimo. Determina la "
              "maturazione consigliata.",
     "w_max": "Massimo del range di W del produttore. Lascia vuoto se hai un solo valore.",
-    "impasto_ora": "Ora (ore:minuti) del primo giorno in cui fai l'impasto. È un dato che scegli "
-                   "tu: puntata e appretto sono calcolati e il frigo riempie il resto.",
-    "stesura_ora": "Ora (ore:minuti) dell'ultimo giorno in cui stendi la pizza.",
-    "giorni_totali": "Quanti giorni di calendario coprono il processo, dall'impasto alla "
-                     "cottura. 2 = impasto un giorno, stesura il giorno dopo.",
+    "impasto_ora": "Data e ora in cui fai l'impasto. Clicca la data per aprire il calendario; "
+                   "l'ora si scrive in ore e minuti. È un dato che scegli tu: puntata e "
+                   "appretto sono calcolati e il frigo riempie il resto. Cambiando il giorno "
+                   "dell'impasto la stesura si sposta dello stesso numero di giorni.",
+    "stesura_ora": "Data e ora in cui stendi la pizza (clicca la data per il calendario). "
+                   "I giorni del processo si ricavano dalle due date: non vanno inseriti.",
     "staglio": "Se spuntato, le palline si formano a fine puntata e vanno in frigo già "
                "separate. Altrimenti l'impasto sta in frigo in blocco unico e lo staglio si "
                "fa dopo il frigo. Il blocco si raffredda più lentamente delle palline.",

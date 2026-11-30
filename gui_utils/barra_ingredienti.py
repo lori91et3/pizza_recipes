@@ -41,7 +41,10 @@ def righe_barre(ing: Ingredienti) -> list[tuple[str, float, Segmenti]]:
 
 
 class BarraIngredienti(tk.Canvas):
+    """Canvas con una barra colorata per l'impasto (e per biga e rinfresco) e la legenda."""
+
     def __init__(self, parent: tk.Widget) -> None:
+        """Crea il canvas; si ridisegna quando cambia la larghezza."""
         super().__init__(parent, height=70, background=SFONDO, highlightthickness=0)
         self.f = tkfont.nametofont("TkDefaultFont")
         self.fb = self.f.copy()
@@ -51,15 +54,18 @@ class BarraIngredienti(tk.Canvas):
         self.bind("<Configure>", self._su_configure)
 
     def mostra(self, ing: Ingredienti | None) -> None:
+        """Mostra gli ingredienti `ing` (None svuota la barra)."""
         self._ing = ing
         self._disegna()
 
     def _su_configure(self, e: tk.Event) -> None:
+        """Ridisegna quando cambia la larghezza."""
         if e.width != self._larg:
             self._larg = e.width
             self._disegna()
 
     def _disegna(self) -> None:
+        """Disegna titolo e barra di ogni riga, poi la legenda dell'impasto."""
         self.delete("all")
         if self._ing is None or self._larg < 100:
             return
@@ -75,6 +81,7 @@ class BarraIngredienti(tk.Canvas):
         self._legenda(righe[0][2], righe[0][1], y)
 
     def _barra(self, x: float, y: float, W: float, peso: float, segmenti: Segmenti) -> None:
+        """Disegna una barra larga W con un segmento per ingrediente (minimo 3 px)."""
         larghezze = [max(LARGHEZZA_MIN_SEGMENTO, W * v / peso) for _, v in segmenti]
         scala = W / sum(larghezze)
         for (nome, v), w in zip(segmenti, larghezze):
@@ -88,6 +95,7 @@ class BarraIngredienti(tk.Canvas):
             x += w
 
     def _legenda(self, segmenti: Segmenti, peso: float, y: float) -> None:
+        """Legenda con nome, grammi e percentuale di ogni ingrediente, a capo se serve."""
         x, riga_h = MARGINE, self.f.metrics("linespace") + 4
         for nome, v in segmenti:
             testo = f"{nome} {v:.1f} g ({100 * v / peso:.1f}%)"

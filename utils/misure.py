@@ -20,7 +20,8 @@ import bisect
 import math
 from dataclasses import dataclass, field
 
-SOGLIA_DELTA = 0.5     # °C  differenza minima dall'ambiente per usare un punto (sotto è rumore)
+GIORNI_MAX = 7         #     giorni massimi di un processo (G1..G7), per misure e calendario
+SOGLIA_DELTA = 0.5    # °C  differenza minima dall'ambiente per usare un punto (sotto è rumore)
 GAP_INGRESSO_H = 0.25  # h   distanza massima tra l'ultima misura pre-frigo e l'ingresso in frigo
 MIN_VARIAZIONE = 1.5   # °C  variazione minima tra primo e ultimo punto: sotto, il rumore domina τ
 TOLL_COPPIE = 1.5      #     rapporto massimo tra i τ di coppie di punti per dirli coerenti
@@ -109,7 +110,7 @@ def ore_da_dict(d: dict, nome: str = "misura") -> float:
         g, h, m = int(float(d["g"])), int(float(d["h"])), int(float(d["m"]))
     except (KeyError, TypeError, ValueError):
         raise ValueError(f"ora non valida in {nome}") from None
-    if not (1 <= g <= 7 and 0 <= h <= 23 and 0 <= m <= 59):
+    if not (1 <= g <= GIORNI_MAX and 0 <= h <= 23 and 0 <= m <= 59):
         raise ValueError(f"ora non valida in {nome}: G{g} {h}:{m:02d}")
     return (g - 1) * 24 + h + m / 60
 

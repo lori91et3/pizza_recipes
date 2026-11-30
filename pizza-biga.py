@@ -124,9 +124,11 @@ print(f"malt = {MALT:.1f} g\n")
 # 4) MODELLO Q10: funzioni di base
 # =============================================================================
 def f_liev(temp):
+    """Accelerazione della lievitazione a temperatura `temp` rispetto a REF_TEMP."""
     return Q10_LIEV ** ((temp - REF_TEMP) / 10.0)
 
 def f_matur(temp):
+    """Accelerazione della maturazione a temperatura `temp` rispetto a REF_TEMP."""
     return Q10_MATUR ** ((temp - REF_TEMP) / 10.0)
 
 def ore_reali(target_heq, temp):
