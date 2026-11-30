@@ -46,7 +46,8 @@ def descrivi(p: Prova) -> tuple[list[str], MisureModello | None, float, float]:
     """(righe di testo, misure elaborate o None, T ambiente, T frigo) per una prova."""
     v = p.vars
     t_amb, t_frigo = _num(v, "temp_amb", 20.0), _num(v, "temp_frigo", 4.0)
-    righe = [f"Prova del {p.etichetta()}"]
+    righe = [f"Prova del {p.etichetta()}"
+             + (f"  (programma {p.versione})" if p.versione else "")]
     if v:
         righe += [
             f"Ricetta: {v.get('tipo_ricetta', '?')}, acqua {v.get('acqua', '?')} %, "

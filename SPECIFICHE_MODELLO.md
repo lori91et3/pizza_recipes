@@ -177,6 +177,10 @@ Serve solo codice (massa, temperatura e durata della biga sono note).
   salvate; calendario e giorni dedotti. Sono il modo di non rompere il modello cambiandolo.
 - **Confronto tra prove**: `τ`, `T_in`, volumi ed esiti di più giorni sugli stessi grafici,
   senza adattare parametri. Oggi l'elenco mostra solo cosa contiene ogni prova.
+- **Spinta in forno**: se la pallina-spia usata in appretto è anche il pezzo di prova, il volume
+  cotto diviso per il volume a fine appretto è la spinta in forno, una misura oggettiva più
+  significativa del solo volume cotto. Serve solo codice: il volume a fine appretto è già un
+  punto misurato e il volume cotto è nell'esito.
 - **Protocollo per gli esiti soggettivi**: assaggio alla cieca, a parità di condizioni e
   ripetuto; i punteggi da soli non bastano. La digeribilità a casa non si misura.
 - **Misure fisiche aggiuntive**: peso del contenitore chiuso con valvola (la perdita di massa

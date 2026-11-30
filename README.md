@@ -1,5 +1,7 @@
 # Pizza: pianificazione di impasto e tempi
 
+**Versione 1.0** (definita in `utils/versione.py`; si vede nel titolo della finestra, in Aiuto → Informazioni e con `python pizza.py --version`).
+
 Programma per pianificare un impasto a lunga lievitazione: dalle percentuali calcola gli
 ingredienti in grammi, e dagli ingredienti, dalla temperatura e dagli orari calcola quanto
 devono durare puntata, frigo e appretto, con un calendario. Se si misurano temperature e volumi
@@ -49,6 +51,7 @@ etichette e campi compare una spiegazione di ogni variabile.
 | Archivio | Elenco e pulizia delle prove… | Tabella di tutte le prove (data, nota, impasto → stesura, dati misurati, esito), ordinabile per colonna, con selezione multipla ed eliminazione. "Seleziona le prove vuote" sceglie quelle senza misure né esito. La prova corrente non si elimina |
 | Impostazioni | Costanti del modello… | Obiettivi di puntata e appretto, lievito di riferimento, Q10 e relativi intervalli di incertezza, con la spiegazione di ciascuno |
 | Impostazioni | Limiti orari impasto… | Finestra oraria in cui deve cadere l'impasto (predefinita 8:00-22:00) |
+| Aiuto | Informazioni… | Versione del programma, scopo e cartella dei dati |
 
 **1) Ricetta (percentuali sulla farina).** Tipo di ricetta (diretto o biga), acqua, sale, lievito,
 olio, malto, peso e numero dei panetti, tipo di lievito (fresco o secco). Con la biga si
@@ -280,8 +283,9 @@ nessuna temperatura dell'impasto). Resta come riferimento finché la biga non è
 I dati stanno in `%APPDATA%\pizza_recipes\` (su altri sistemi `~/.config/pizza_recipes/`).
 
 - `stato.json`: contiene solo il puntatore alla prova corrente (`{"corrente": "<id>"}`).
-- `prove/<id>.json`: una prova per file, con `id`, `creata` (data e ora ISO), `nota`, `vars` (tutti
-  i campi del modulo, comprese date, costanti ed esito) e `misure`.
+- `prove/<id>.json`: una prova per file, con `id`, `creata` (data e ora ISO), `nota`, `versione`
+  (del programma che l'ha salvata per ultima, utile se il modello cambia), `vars` (tutti i campi
+  del modulo, comprese date, costanti ed esito) e `misure`.
 
 ```
 misure = {
@@ -310,7 +314,8 @@ utils/                         logica, senza interfaccia
   pianificazione.py            parte 2: calendario, maturazione, errori, analisi di incertezza
   calcoli_tempo.py             calendario e formato degli orari
   misure.py                    T iniziale, T all'ingresso, τ, profili dell'aria, volume
-  esito.py                     volume specifico del cotto e punteggi
+  esito.py                     perdita di cottura, volume specifico del cotto e punteggi
+  versione.py                  versione del programma (unica fonte)
 gui_utils/                     componenti dell'interfaccia, un file per compito
   campi.py                     costruzione e lettura dei campi
   calendario.py                calendario a comparsa e selettore di data e ora

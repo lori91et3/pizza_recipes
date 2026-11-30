@@ -13,7 +13,7 @@ gui_utils/archivio.py). Avvio: python gui.py
 import tkinter as tk
 from dataclasses import replace
 from datetime import date, timedelta
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from gui_utils import archivio
 from gui_utils.aiuti import AIUTI
@@ -36,6 +36,7 @@ from utils.misure import (
     GIORNI_MAX, MisureModello, adatta_volume, da_misure, profilo_aria, righe_adattamento,
 )
 from utils.modello_fisico import Costanti, ProfiliAmbiente
+from utils.versione import VERSIONE
 from utils.pianificazione import (
     Intervalli, Parametri, pianifica, report_piano, report_sensibilita, sensibilita,
 )
@@ -104,7 +105,7 @@ class App(ttk.Frame):
         Tooltip(calcola, AIUTI["calcola"])
 
     def _menu(self) -> None:
-        """Barra dei menu: Prova (nuova, esito), Archivio (storico, elenco) e Impostazioni."""
+        """Barra dei menu: Prova, Archivio, Impostazioni e Aiuto (informazioni e versione)."""
         barra = tk.Menu(self.root)
         prova = tk.Menu(barra, tearoff=False)
         prova.add_command(label="Nuova prova", command=self._nuova, accelerator="Ctrl+N")
@@ -118,8 +119,23 @@ class App(ttk.Frame):
         impostazioni.add_command(label="Costanti del modello…", command=self._costanti)
         impostazioni.add_command(label="Limiti orari impasto…", command=self._limiti)
         barra.add_cascade(label="Impostazioni", menu=impostazioni)
+        aiuto = tk.Menu(barra, tearoff=False)
+        aiuto.add_command(label="Informazioni…", command=self._informazioni)
+        barra.add_cascade(label="Aiuto", menu=aiuto)
         self.root.configure(menu=barra)
         self.root.bind("<Control-n>", lambda _e: self._nuova())
+
+    def _informazioni(self) -> None:
+        """Mostra versione, scopo del programma e cartella dei dati."""
+        messagebox.showinfo(
+            "Informazioni",
+            f"Pizza {VERSIONE}\n\n"
+            "Pianificazione di impasto e tempi di lievitazione, con misure di temperatura e "
+            "volume.\n\n"
+            "I Q10 del modello sono stime e gli obiettivi di puntata e appretto sono "
+            "convenzioni: il log mostra l'incertezza (vedi README).\n\n"
+            f"Dati salvati in:\n{archivio.cartella()}",
+            parent=self.root)
 
     def _costanti(self) -> None:
         """Apre la finestra delle costanti del modello (obiettivi, lievito di riferimento, Q10)."""
@@ -272,6 +288,7 @@ class App(ttk.Frame):
         self.prova.vars = archivio.valori(self.c.vars)
         self.prova.misure = self.misure.get()
         self.prova.nota = self.nota.get()
+        self.prova.versione = VERSIONE
         archivio.salva_prova(self.prova)
 
     def _nuova(self) -> None:
@@ -455,7 +472,7 @@ class App(ttk.Frame):
 def main() -> None:
     """Crea la finestra e avvia il ciclo degli eventi."""
     root = tk.Tk()
-    root.title("Pizza: ingredienti e tempistiche")
+    root.title(f"Pizza {VERSIONE}: ingredienti e tempistiche")
     imposta_icona(root)
     App(root)
     root.mainloop()

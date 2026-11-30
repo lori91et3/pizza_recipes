@@ -51,6 +51,7 @@ class Prova:
     nota: str = ""
     vars: dict = field(default_factory=dict)       # campi del modulo
     misure: dict = field(default_factory=dict)     # vedi utils/misure.py
+    versione: str = ""                             # versione del programma che l'ha salvata
 
     @property
     def data(self) -> date:
@@ -96,7 +97,8 @@ def carica_prova(id_: str) -> Prova | None:
     try:
         d = json.loads((_cartella_prove() / f"{id_}.json").read_text(encoding="utf-8"))
         return Prova(id=str(d["id"]), creata=str(d["creata"]), nota=str(d.get("nota", "")),
-                     vars=dict(d.get("vars", {})), misure=dict(d.get("misure", {})))
+                     vars=dict(d.get("vars", {})), misure=dict(d.get("misure", {})),
+                     versione=str(d.get("versione", "")))
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

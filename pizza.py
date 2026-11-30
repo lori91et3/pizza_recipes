@@ -18,6 +18,7 @@
 #   parte 2: utils/pianificazione.py ingredienti + fattori -> tempistiche
 import sys
 from typing import Literal
+from utils.versione import VERSIONE
 from utils.ingredienti import Ricetta, calcola_ingredienti, report_ingredienti
 from utils.pianificazione import Parametri, pianifica, report_piano
 
@@ -25,6 +26,10 @@ try:
     sys.stdout.reconfigure(encoding="utf-8")
 except AttributeError:
     pass
+
+if "--version" in sys.argv:
+    print(f"Pizza {VERSIONE}")
+    sys.exit(0)
 
 # =============================================================================
 # 1) CONFIG INGREDIENTI  (tutte le percentuali sono sulla farina = baker's %)
