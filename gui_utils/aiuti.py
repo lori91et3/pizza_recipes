@@ -53,7 +53,10 @@ AIUTI: dict[str, str] = {
                    "modello usa queste temperature al posto di quella fissa del modulo per "
                    "quella fase, interpolando tra un punto e l'altro. Lascia vuoto per usare "
                    "la temperatura fissa.",
-    "valore_volume": "Volume dell'impasto in litri (per esempio in un contenitore graduato). "
+    "valore_volume": "Volume dell'impasto in litri. Metodo pratico: contenitore trasparente a "
+                     "pareti dritte, tarato una volta con l'acqua (segni ogni 100 mL con del "
+                     "nastro), così si legge il livello direttamente. Per le palline in appretto "
+                     "usa una pallina-spia piccola in un bicchiere graduato. "
                      "Lascia vuoto se non l'hai misurato. Non serve per τ: compare nel grafico "
                      "'Andamento' e nel confronto con la lievitazione prevista dal modello.",
     "ingresso_frigo": "Registra data e ora attuali come momento in cui metti l'impasto in "
@@ -90,11 +93,16 @@ AIUTI: dict[str, str] = {
                      "(predefinito 1,3).",
     "q10_matur_max": "Estremo alto dell'intervallo di incertezza del Q10 della maturazione "
                      "(predefinito 2,2: i Q10 di reazioni enzimatiche sono spesso vicini a 2).",
-    "esito_peso": "Peso del pezzo cotto in grammi (per esempio un pezzo di cornicione). Con il "
-                  "volume dà il volume specifico, una misura oggettiva della leggerezza.",
-    "esito_volume": "Volume del pezzo cotto in mL, per spostamento: il pezzo in un contenitore "
-                    "graduato pieno di semi o riso, o in un contenitore di cui conosci il "
-                    "volume. Sempre con lo stesso metodo.",
+    "esito_peso_crudo": "Peso in grammi del pezzo di prova prima di infornarlo: una pallina "
+                        "piccola (30-50 g) dello stesso impasto, senza condimento, infornata con "
+                        "la pizza. Mai la pizza condita. Può essere la stessa pallina-spia usata per il volume "
+                        "in appretto: si pesa quando entra nel bicchiere.",
+    "esito_peso": "Peso in grammi dello stesso pezzo di prova dopo la cottura e il "
+                  "raffreddamento. Con il peso crudo dà la perdita di cottura; con il volume, il "
+                  "volume specifico.",
+    "esito_volume": "Volume in mL del pezzo di prova cotto, per spostamento: il pezzo in un "
+                    "contenitore graduato pieno di semi o riso, il volume è la differenza di "
+                    "livello. Sempre con lo stesso metodo e nello stesso forno.",
     "esito_alveolatura": "Punteggio da 1 a 9 (soggettivo) per l'alveolatura. Per confronti "
                          "affidabili assaggia alla cieca e un solo assaggio non basta.",
     "esito_consistenza": "Punteggio da 1 a 9 (soggettivo) per la consistenza.",

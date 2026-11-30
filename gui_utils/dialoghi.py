@@ -18,7 +18,9 @@ Q10 = [("q10_liev", "Q10 lievitazione (usato)", Q10_LIEV),
        ("q10_matur", "Q10 maturazione (usato)", Q10_MATUR),
        ("q10_matur_min", "   intervallo di incertezza: min", 1.3),
        ("q10_matur_max", "   intervallo di incertezza: max", 2.2)]
-ESITO = [("esito_peso", "Peso del pezzo cotto (g)"), ("esito_volume", "Volume del pezzo cotto (mL)"),
+ESITO = [("esito_peso_crudo", "Pezzo di prova: peso crudo (g)"),
+         ("esito_peso", "Pezzo di prova: peso cotto (g)"),
+         ("esito_volume", "Pezzo di prova: volume cotto (mL)"),
          ("esito_alveolatura", "Alveolatura (1-9)"), ("esito_consistenza", "Consistenza (1-9)"),
          ("esito_sapore", "Sapore (1-9)"), ("esito_digeribilita", "Digeribilità (1-9)")]
 
@@ -42,9 +44,17 @@ TESTO_Q10 = (
     "dati misurati qui. Il valore usato è quello del calcolo principale; l'intervallo serve "
     "all'analisi di incertezza nel log, che mostra i risultati agli estremi.")
 TESTO_ESITO = (
-    "Misure oggettive: peso e volume del pezzo cotto danno il volume specifico (mL/g), una "
-    "misura standard della leggerezza e dell'alveolatura. Il volume si misura per spostamento "
-    "(il pezzo in un contenitore graduato pieno di semi o riso), sempre con lo stesso metodo.\n"
+    "La pizza condita non si pesa: le misure oggettive si fanno su un PEZZO DI PROVA SENZA "
+    "CONDIMENTO. Il modo più semplice è una pallina piccola (30-50 g) dello stesso impasto, "
+    "tirata a disco e infornata insieme alla pizza, nello stesso punto del forno. In alternativa "
+    "un pezzo di cornicione pulito, tagliato dopo la cottura.\n"
+    "• Peso crudo e peso cotto (dopo il raffreddamento): danno la perdita di cottura.\n"
+    "• Volume cotto, per spostamento: il pezzo in un contenitore graduato pieno di semi o riso "
+    "(il volume è la differenza di livello), sempre con lo stesso metodo. Con il peso dà il "
+    "volume specifico (mL/g), una misura standard della leggerezza.\n"
+    "I confronti tra prove valgono solo a parità di forno e di cottura: altrimenti si misura "
+    "il forno, non l'impasto. Le misure più utili restano quelle sull'impasto prima di "
+    "infornare (volumi e temperature nel tempo).\n"
     "I punteggi da 1 a 9 sono soggettivi: servono per confrontare le prove, non per misurare. "
     "Per confronti affidabili assaggia alla cieca, a parità di condizioni, e ripeti. La "
     "digeribilità a casa non si misura: tienila come annotazione.")

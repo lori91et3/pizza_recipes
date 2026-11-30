@@ -23,6 +23,7 @@ from gui_utils.dialoghi import (
     CHIAVI_COSTANTI, CHIAVI_ESITO, definisci_costanti, definisci_esito, finestra_costanti,
     finestra_esito, finestra_limiti,
 )
+from gui_utils.elenco_prove import ElencoProve
 from gui_utils.grafico_andamento import GraficoAndamento
 from gui_utils.icona import imposta_icona
 from gui_utils.misure_ui import PannelloMisure
@@ -103,13 +104,16 @@ class App(ttk.Frame):
         Tooltip(calcola, AIUTI["calcola"])
 
     def _menu(self) -> None:
-        """Barra dei menu: Prova (nuova, storico) e Impostazioni (limiti orari)."""
+        """Barra dei menu: Prova (nuova, esito), Archivio (storico, elenco) e Impostazioni."""
         barra = tk.Menu(self.root)
         prova = tk.Menu(barra, tearoff=False)
         prova.add_command(label="Nuova prova", command=self._nuova, accelerator="Ctrl+N")
         prova.add_command(label="Esito della prova…", command=self._esito)
-        prova.add_command(label="Storico…", command=self._storico)
         barra.add_cascade(label="Prova", menu=prova)
+        archivio = tk.Menu(barra, tearoff=False)
+        archivio.add_command(label="Storico (dettagli e grafici)…", command=self._storico)
+        archivio.add_command(label="Elenco e pulizia delle prove…", command=self._elenco_prove)
+        barra.add_cascade(label="Archivio", menu=archivio)
         impostazioni = tk.Menu(barra, tearoff=False)
         impostazioni.add_command(label="Costanti del modello…", command=self._costanti)
         impostazioni.add_command(label="Limiti orari impasto…", command=self._limiti)
@@ -293,6 +297,11 @@ class App(ttk.Frame):
             self.prova = p
             self._applica_prova(p)
             self.calcola()
+
+    def _elenco_prove(self) -> None:
+        """Apre l'elenco delle prove, con selezione multipla ed eliminazione."""
+        self._salva()
+        ElencoProve(self.root, self.prova.id, self._apri_prova)
 
     def _storico(self) -> None:
         """Apre la finestra con le prove passate."""
