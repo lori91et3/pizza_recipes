@@ -1,0 +1,113 @@
+"""Costruzione e lettura dei campi del modulo (numeri, scelte, spunte, orari)."""
+
+import tkinter as tk
+from tkinter import ttk
+
+from gui_utils.aiuti import AIUTI
+from gui_utils.tooltip import Tooltip
+
+
+def _txt(x: float | None) -> str:
+    """Valore di default come testo (la virgola decimale è ammessa in ingresso)."""
+    return "" if x is None else f"{x:g}"
+
+
+def _hm(ore: float) -> tuple[str, str]:
+    """Ore decimali -> ('HH', 'MM')."""
+    minuti = round(ore * 60)
+    return f"{minuti // 60:02d}", f"{minuti % 60:02d}"
+
+
+class Campi:
+    """Raccoglie le variabili dei campi e i gruppi di widget da abilitare o disabilitare."""
+
+    def __init__(self) -> None:
+        self.vars: dict[str, tk.Variable] = {}
+        self.gruppi: dict[str, list[tk.Widget]] = {}
+
+    # ------------------------------------------------------------ costruzione
+    @staticmethod
+    def gruppo(parent: tk.Widget, titolo: str) -> ttk.LabelFrame:
+        f = ttk.LabelFrame(parent, text=titolo, padding=6)
+        f.pack(fill="x", pady=(0, 6))
+        return f
+
+    def _registra(self, w: tk.Widget, chiave: str, gruppo: str | None) -> None:
+        Tooltip(w, AIUTI[chiave])
+        if gruppo:
+            self.gruppi.setdefault(gruppo, []).append(w)
+
+    def _etichetta(self, f: tk.Widget, riga: int, chiave: str, testo: str) -> None:
+        lbl = ttk.Label(f, text=testo)
+        lbl.grid(row=riga, column=0, sticky="w")
+        Tooltip(lbl, AIUTI[chiave])
+
+    def num(self, f: tk.Widget, riga: int, chiave: str, etichetta: str,
+            valore: float | None, gruppo: str | None = None) -> int:
+        self._etichetta(f, riga, chiave, etichetta)
+        self.vars[chiave] = tk.StringVar(value=_txt(valore))
+        e = ttk.Entry(f, textvariable=self.vars[chiave], width=10)
+        e.grid(row=riga, column=1, padx=(8, 0))
+        self._registra(e, chiave, gruppo)
+        return riga + 1
+
+    def combo(self, f: tk.Widget, riga: int, chiave: str, etichetta: str, valore: str,
+              valori: list[str], gruppo: str | None = None) -> int:
+        self._etichetta(f, riga, chiave, etichetta)
+        self.vars[chiave] = tk.StringVar(value=valore)
+        c = ttk.Combobox(f, textvariable=self.vars[chiave], values=valori,
+                         state="readonly", width=8)
+        c.grid(row=riga, column=1, padx=(8, 0))
+        self._registra(c, chiave, gruppo)
+        return riga + 1
+
+    def spunta(self, parent: tk.Widget, chiave: str, testo: str, valore: bool) -> ttk.Checkbutton:
+        """Crea la spunta; il chiamante la posiziona."""
+        self.vars[chiave] = tk.BooleanVar(value=valore)
+        c = ttk.Checkbutton(parent, text=testo, variable=self.vars[chiave])
+        Tooltip(c, AIUTI[chiave])
+        return c
+
+    def ora(self, f: tk.Widget, riga: int, chiave: str, etichetta: str, ore: float) -> int:
+        """Ora del giorno in due blocchi: ore e minuti."""
+        self._etichetta(f, riga, chiave, etichetta)
+        h, m = _hm(ore)
+        self.vars[chiave + "_h"] = tk.StringVar(value=h)
+        self.vars[chiave + "_m"] = tk.StringVar(value=m)
+        box = ttk.Frame(f)
+        box.grid(row=riga, column=1, padx=(8, 0), sticky="w")
+        for sfx, massimo in (("_h", 23), ("_m", 59)):
+            if sfx == "_m":
+                ttk.Label(box, text=":").pack(side="left")
+            s = ttk.Spinbox(box, from_=0, to=massimo, width=3, wrap=True, format="%02.0f",
+                            textvariable=self.vars[chiave + sfx])
+            s.pack(side="left")
+            Tooltip(s, AIUTI[chiave])
+        return riga + 1
+
+    # ----------------------------------------------------------------- stati
+    def abilita(self, gruppo: str, attivo: bool) -> None:
+        for w in self.gruppi.get(gruppo, []):
+            if isinstance(w, ttk.Combobox):
+                w.configure(state="readonly" if attivo else "disabled")
+            else:
+                w.configure(state="normal" if attivo else "disabled")
+
+    # --------------------------------------------------------------- lettura
+    def n(self, chiave: str, opzionale: bool = False) -> float | None:
+        s = str(self.vars[chiave].get()).strip().replace(",", ".")
+        if not s:
+            if opzionale:
+                return None
+            raise ValueError(f"campo vuoto: {chiave}")
+        try:
+            return float(s)
+        except ValueError:
+            raise ValueError(f"valore non numerico in '{chiave}': {s!r}") from None
+
+    def ora_val(self, chiave: str) -> float:
+        """Ora del giorno (ore decimali) dai due blocchi."""
+        h, m = self.n(chiave + "_h"), self.n(chiave + "_m")
+        if h != int(h) or m != int(m) or not (0 <= h <= 23) or not (0 <= m <= 59):
+            raise ValueError(f"ora non valida in '{chiave}': {h:g}:{m:g}")
+        return h + m / 60

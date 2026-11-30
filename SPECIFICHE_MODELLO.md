@@ -1,7 +1,9 @@
 # Specifiche del modello di fermentazione (versione estesa)
 
 Documento di progetto per estendere `utils/modello_fisico.py` e `pizza.py`.
-Stato: i passi A e B del piano (sezione 5) sono implementati; il passo C no.
+Stato: i passi A e B del piano (sezione 5) sono implementati; i passi C-G no.
+
+L'analisi dei fattori che determinano tempi e qualità, da cui derivano le sezioni 2.0, 5 e 7, è in [ANALISI_FATTORI.md](ANALISI_FATTORI.md). Le valutazioni sono teoriche e non usano risultati di infornate.
 
 Parametri di `pizza.py` collegati al modello esteso:
 
@@ -15,9 +17,9 @@ Parametri di `pizza.py` collegati al modello esteso:
 
 Con `TAU_*` a 0, lievito pari a `Y_RIF` e le due temperature a `None` il risultato coincide con quello del modello semplice precedente. È un controllo di regressione del codice, non una validazione del modello.
 
-## 1. Modello attuale e suoi limiti
+## 1. Modello semplice originario (punto di partenza) e suoi limiti
 
-Oggi il calcolo usa solo `TEMP_AMB` e `TEMP_FRIGO` e due costanti Q10:
+La versione precedente ai passi A e B usava solo `TEMP_AMB` e `TEMP_FRIGO` e due costanti Q10. Questa sezione descrive quel modello; la tabella dei fattori ancora mancanti dopo A e B è nella sezione 2.0.
 
 - ore-equivalenti = ore reali × Q10^((T − 20) / 10), con Q10 = 2,2 per la lievitazione e 1,5 per la maturazione
 - puntata e appretto sono obiettivi fissi (2 e 4 h-eq), convertiti in ore reali con la sola temperatura ambiente
@@ -35,6 +37,27 @@ Cosa il modello ignora:
 | Sovra-lievitazione | Nessun controllo: il report non dice se l'impasto rischia di collassare |
 
 ## 2. Principio del modello esteso
+
+### 2.0 Struttura: due orologi e un vincolo
+
+Il processo è governato da tre grandezze distinte (dettagli in `ANALISI_FATTORI.md`):
+
+| Grandezza | Guidata da | Nel modello |
+|---|---|---|
+| Orologio del gas `L` (lievitazione) | Lievito, temperatura, zuccheri, sale, acqua | Sì: dose e temperatura; sale e acqua no |
+| Orologio della maturazione `M` | Tempo, temperatura, enzimi della farina, acqua, pH, sale | Sì: solo tempo e temperatura |
+| Tenuta della rete (vincolo) | Proteine (W, P/L), idratazione, sale, impastatura; calo con la maturazione | No: solo il limite superiore di `M` per W |
+
+Principi da rispettare quando si estende il modello:
+
+1. Il lievito sposta `L`, non `M` (primo ordine). È la leva che permette di far arrivare i due obiettivi insieme alla stesura.
+2. W non è un fattore di velocità: è un indicatore del vincolo di tenuta. Il limite superiore di `M` dipende da W; il limite inferiore è una scelta dell'utente (la tabella attuale per W è il valore di default).
+3. Un fattore entra nel codice solo se si può misurare o ricavare senza usare i risultati delle prove. Se non è misurabile ma è teoricamente rilevante, entra come moltiplicatore con valore 1 e si valuta con l'analisi di sensibilità (passo C), non con un coefficiente inventato.
+4. Sale: la variabile giusta è la concentrazione nell'acqua (`SALT_PERCENTAGE / WATER_PERCENTAGE`), non il sale sulla farina. L'idratazione agisce quindi anche diluendo il sale.
+
+Fattori noti ma non nel modello (sale, idratazione, enzimi della farina, pH, crescita del lievito, latenza, tenuta, prefermento): elenco e valutazione in `ANALISI_FATTORI.md`, sezioni 5-7.
+
+### 2.0.1 Velocità
 
 Ogni fase ha una velocità, prodotto di fattori indipendenti, che si integra nel tempo usando la temperatura reale dell'impasto, non quella dell'ambiente.
 
@@ -72,7 +95,8 @@ L = ∫ r_liev dt          (in "ore di lievitazione di riferimento")
 - `Y / Y_rif`: dose di lievito rispetto a quella di riferimento. `Y_rif` (oggi 0,21% di lievito fresco sulla farina) è una convenzione arbitraria che fissa a quale dose corrispondono gli obiettivi di puntata e appretto, non una misura né un dato di letteratura (vedi 6). Per i selettori vedi 2.4.
 - `g(T)`: curva della temperatura. Il Q10 semplice vale solo tra circa 4 e 30 °C. Per temperature più alte serve una curva con massimo (attorno a 30-35 °C) e calo oltre. Per ora si può tenere il Q10 = 2,2 nel range d'uso.
 - `s_sale`: fattore di inibizione del sale (da calibrare, vedi 5).
-- La proporzionalità con la dose è approssimata: a dosi alte tende a saturare. Da verificare con prove.
+- La proporzionalità con la dose è un'approssimazione: vale se le cellule non crescono. Con crescita `N(t) = N₀·e^{μt}` il gas cumulato è `∝ N₀(e^{μt}−1)/μ`: per tempi lunghi e dosi basse raddoppiare il lievito accorcia di circa `ln2/μ`, non della metà. `μ` dipende dalla temperatura ed è molto piccolo in frigo. Se si implementa, `μ = 0` di default deve dare il modello lineare. A dosi alte la risposta può anche saturare, con cause diverse (substrato, CO₂). Entrambi gli effetti vanno misurati, non assunti.
+- `s_sale` dipende dalla concentrazione nell'acqua (`SALT_PERCENTAGE / WATER_PERCENTAGE`) e va definito come fattore moltiplicativo con valore 1 alla concentrazione di riferimento; la forma e il coefficiente non sono noti (vedi sezione 6).
 
 Le fasi non hanno più durata fissa:
 - la puntata finisce quando L raggiunge `L_puntata`
@@ -95,10 +119,11 @@ r_matur(t) = h(T(t)) · a_farina · f_idratazione · s_sale_enz
 M = ∫ r_matur dt
 ```
 
-- `h(T) = Q10_MATUR^((T − 20) / 10)`, come oggi.
-- `a_farina`: attività enzimatica della farina (non nota dall'etichetta, valore 1 di default).
-- `f_idratazione`: più acqua rende gli enzimi più attivi (da calibrare).
-- Il target di maturazione dipende da W (come oggi, con range del produttore e intersezione già implementati).
+- `h(T) = Q10_MATUR^((T − 20) / 10)`, come oggi. La maturazione è la somma di processi con dipendenze diverse da T (amilasi, proteasi, acidificazione), quindi un solo Q10 è una stima grezza.
+- `a_farina`: attività enzimatica della farina (non nota dall'etichetta, valore 1 di default). Indizi nella scheda tecnica: numero di caduta (amilasi), amido danneggiato, estrazione. Nessun valore numerico finché non esiste una relazione verificata.
+- `f_idratazione`: più acqua rende gli enzimi più attivi (direzione sicura, grandezza ignota).
+- Il lievito non entra in `r_matur` (primo ordine). Eccezioni, trascurate: degradazione dei fruttani; indebolimento della rete a dosi alte e tempi molto lunghi.
+- Il target di maturazione ha due limiti con significati diversi: il **massimo** dipende da W (tenuta della rete: si usa la tabella a gradini attuale, con range del produttore e intersezione già implementati); il **minimo** è una scelta dell'utente, con default dalla stessa tabella.
 
 La maturazione resta una stima: il target è una regola empirica, non un dato misurato (vedi 6).
 
@@ -137,17 +162,32 @@ Si calibrano solo grandezze fisiche misurabili (`T0`, `T_in`, `τ`). Gli altri p
 |---|---|---|
 | A (fatto) | Lievito proporzionale (`Y / Y_rif`), durate di puntata e appretto da `L_puntata` e `L_appretto`, ripartizione della lievitazione nel report | No |
 | B (fatto) | Temperatura dell'impasto: `T0` e `T_in` misurate, raffreddamento con `τ`, integrazione a passi di 1 minuto; `STAGLIO_PRIMA_FRIGO` sceglie `τ_blocco` o `τ_palline` in frigo | Sì (termometro) |
-| C | Sale e idratazione come fattori correttivi, solo dopo avere dati | Sì (prove controllate) |
+| C | Intervallo di incertezza: risultati agli estremi di `Q10_LIEV`, `Q10_MATUR`, W e temperature, più sensibilità a un moltiplicatore generico delle velocità (±10%, ±20%) | No |
+| D | Moltiplicatori `f_altri_liev` e `f_altri_matur` (default 1) per sale, idratazione, farina, latenza: nel codice, senza coefficienti inventati | No |
+| E | Prefermento (biga): dose totale di lievito, calendario, maturazione già accumulata | No (massa, T e durata sono note) |
+| F | Coerenza dei due orologi nel report e dose di lievito a parità di `L_totale` e `M` rispetto a un processo di riferimento scelto dall'utente; minimo di maturazione scelto dall'utente | No |
+| G | Sale e idratazione come funzioni calibrate, solo dopo avere dati | Sì (prove controllate) |
 
-Distribuzione nel codice:
-- `utils/modello_fisico.py`: costanti e funzioni di velocità (lievitazione, maturazione, raffreddamento).
-- `utils/calcoli_tempo.py`: calendario e integrazione nel tempo delle fasi.
-- `pizza.py`: configurazione e report.
+Distribuzione nel codice (due parti in sequenza, la seconda usa l'output della prima):
+- Parte 1, `utils/ingredienti.py`: `Ricetta` (percentuali) → `calcola_ingredienti` → `Ingredienti` (grammi). Non conosce tempi né temperature.
+- Parte 2, `utils/pianificazione.py`: `Ingredienti` + `Parametri` (ambiente, orari, misure, limiti) → `pianifica` → `Piano`; `report_piano` produce il testo. Non stampa e non termina il programma.
+- `utils/modello_fisico.py`: costanti e funzioni di velocità (lievitazione, maturazione, raffreddamento), simulazione delle fasi.
+- `utils/calcoli_tempo.py`: calendario.
+- `pizza.py`: configurazione da riga di comando, chiama parte 1 e parte 2 e stampa.
+- `gui_utils/`: librerie dell'interfaccia, un file per compito: `campi.py` (costruzione e lettura dei campi), `tooltip.py`, `aiuti.py` (testi dei suggerimenti), `stato.py` (salvataggio dello stato), `barra_ingredienti.py` (barra colorata con le quantità, una per impasto, biga e rinfresco), `timeline.py` (fasi lungo l'asse del tempo, con frecce sugli eventi: impasto, in frigo, fuori frigo, stesura). Il log testuale resta sotto i grafici. `icona.py` disegna l'icona della finestra (una pizza) in codice, senza file immagine.
+- `gui.py`: interfaccia tkinter con gli stessi parametri; "Calcola" esegue parte 1 e poi parte 2. Percentuali in %, virgola decimale ammessa, campi opzionali vuoti = non misurato. Orari in due blocchi (ore e minuti). Suggerimenti al passaggio del mouse su ogni variabile. Spunta "Blocca ingredienti" per disabilitare i campi della ricetta. Lo stato è salvato in `%APPDATA%\pizza_recipes\stato.json` a ogni calcolo e alla chiusura.
+
+Tipo di ricetta (`Ricetta.tipo`): `"diretto"` o `"biga"`. Con la biga la parte 1 calcola anche biga e rinfresco (quota di farina, idratazione e lievito della biga; `lievito` e `acqua` restano i totali). La parte 2 per la biga non è implementata: `pianifica` solleva `NotImplementedError`, la GUI e `pizza.py` mostrano solo gli ingredienti. Il modello della biga (prontezza `BIGA_TARGET`, divisione tra ambiente e frigo, maturazione pesata) è per ora solo in `pizza-biga.py`, con il modello semplice originario.
+
+Il lievito entra nella parte 2 come grammi di lievito sulla farina (`Ingredienti`), non come percentuale: i fattori di sale e idratazione del passo D useranno `sale` e `acqua` della stessa struttura. Con la biga, il passo E dovrà usare `Biga` e `Rinfresco` per il lievito di ciascuna parte.
 
 ## 6. Limiti da tenere presenti
 
 - Né la lievitazione né la maturazione vengono misurate direttamente. `Y_rif`, `L_puntata` e `L_appretto` sono convenzioni: non esiste in letteratura un valore oggettivo che dica quale dose di lievito corrisponda a 2 h-eq di puntata. Il valore attuale di `Y_rif` coincide con la dose della ricetta di partenza solo per continuità e può essere cambiato senza che il modello diventi più o meno corretto: cambia solo l'ancora a cui si riferiscono le durate.
 - Il target di 24-48 h-eq per W300 (e gli altri) è una regola pratica, non validata su dati.
+- `Q10_LIEV = 2,2` e `Q10_MATUR = 1,5` non hanno fonte verificata in questo progetto. I commenti in `modello_fisico.py` li presentano come "misurati in laboratorio": è troppo sicuro. I Q10 di reazioni enzimatiche sono spesso attorno a 2 e la differenza 2,2 contro 1,5, da cui dipende l'idea che il frigo rallenti la lievitazione più della maturazione, è piccola rispetto all'incertezza. Questo è il motivo del passo C.
+- Il modello ragiona sul gas prodotto, non sul volume: in frigo parte della CO₂ resta disciolta (solubilità maggiore al freddo) e il volume è in ritardo rispetto al gas.
+- Non c'è un vincolo di tenuta della rete: la tenuta cala con la maturazione (proteolisi, acidità), quindi gas e maturazione non sono indipendenti rispetto al risultato. Senza una misura non si può definire una soglia.
 - Le prove dell'utente non sono usate per calibrare nulla: nessun parametro è dimensionato sui risultati delle infornate.
 - Il raffreddamento reale dell'impasto non è un'esponenziale perfetta (bordo e cuore si raffreddano a velocità diverse): ricava `τ` dai punti dopo la prima ora.
 - Il modello resta una semplificazione. Non tiene conto di tipo di farina (macinazione, attività enzimatica), pH, acidità, zuccheri, olio o miscele di farine.
@@ -158,7 +198,11 @@ Distribuzione nel codice:
 
 Ordinate più o meno per utilità rispetto allo sforzo.
 
+Priorità ricavate da `ANALISI_FATTORI.md`: prima il passo C (intervallo di incertezza), poi D, E, F, G. Le voci qui sotto sono il dettaglio di quel piano.
+
 **Uso delle misure**
+- Misure fisiche oggettive utili: pH (pHmetro), peso del contenitore chiuso con valvola (la perdita di massa segue la CO₂ che esce; da verificare quanta ne resta disciolta), temperatura al cuore. Non servono per adattare parametri ai risultati.
+- Bilancio termico (massa × calore specifico) per la temperatura dell'acqua, al posto dei pesi uguali: l'idratazione modifica il peso dell'acqua.
 - Funzione o script che calcola `τ` dai punti misurati in frigo (formula in sezione 4) e controlla la coerenza tra le coppie di punti (inclusa `T_in`), invece di farlo a mano.
 - Temperatura dell'acqua consigliata per una temperatura obiettivo dell'impasto (formula del "desired dough temperature" della sezione 2.1), con `T_attrito` ricavato dalle misure.
 - Registro delle prove in un file strutturato (data, ingredienti, temperature misurate, punteggi) che il codice legge per confrontare le prove tra loro, senza adattare parametri sui punteggi.
