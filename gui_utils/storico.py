@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 from gui_utils.archivio import Prova, elenca_prove, elimina_prova
 from gui_utils.calendario import formatta_data
 from gui_utils.grafico_temperature import GraficoTemperature
+from utils.esito import righe_esito
 from utils.misure import MisureModello, da_misure, formatta_ora, leggi_punti, ore_da_dict
 
 
@@ -58,6 +59,12 @@ def descrivi(p: Prova) -> tuple[list[str], MisureModello | None, float, float]:
         quando = _quando(v)
         if quando:
             righe.insert(2, quando)
+        if v.get("q10_liev"):
+            righe.append(
+                f"Costanti: obiettivi {v.get('obiettivo_puntata', '?')} e "
+                f"{v.get('obiettivo_appretto', '?')} h-eq, lievito di riferimento "
+                f"{v.get('y_rif', '?')} %, Q10 lievitazione {v['q10_liev']} e maturazione "
+                f"{v.get('q10_matur', '?')}")
     m = p.misure
     try:
         for nome, chiave in (("Prima del frigo", "prima"), ("In frigo", "frigo"),
@@ -74,7 +81,8 @@ def descrivi(p: Prova) -> tuple[list[str], MisureModello | None, float, float]:
         return righe + [f"Misure non valide: {e}"], None, t_amb, t_frigo
     if not (mm.prima or mm.frigo or mm.dopo):
         righe.append("Nessuna misura di temperatura.")
-    return righe + [""] + mm.righe, mm, t_amb, t_frigo
+    esito = righe_esito(v)
+    return righe + [""] + mm.righe + ([""] + esito if esito else []), mm, t_amb, t_frigo
 
 
 class Storico(tk.Toplevel):

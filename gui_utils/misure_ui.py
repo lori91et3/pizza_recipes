@@ -41,7 +41,8 @@ class OraGiorno(ttk.Frame):
 
 
 class RigaMisura(ttk.Frame):
-    """Un punto di misura: ora, temperatura (°C), volume (L), pulsante per toglierlo."""
+    """Un punto di misura: ora, temperatura dell'impasto (°C), volume (L), temperatura
+    dell'aria (°C) e pulsante per toglierlo."""
 
     def __init__(self, parent: tk.Widget, dati: dict,
                  rimuovi: Callable[["RigaMisura"], None]) -> None:
@@ -51,9 +52,11 @@ class RigaMisura(ttk.Frame):
         self.ora.pack(side="left")
         self.temp = tk.StringVar(value=str(dati.get("temp", "")))
         self.vol = tk.StringVar(value=str(dati.get("vol", "")))
+        self.aria = tk.StringVar(value=str(dati.get("aria", "")))
         for variabile, unita, chiave in ((self.temp, "°C", "valore_temp"),
-                                         (self.vol, "L", "valore_volume")):
-            campo = ttk.Entry(self, textvariable=variabile, width=6)
+                                         (self.vol, "L", "valore_volume"),
+                                         (self.aria, "°C aria", "valore_aria")):
+            campo = ttk.Entry(self, textvariable=variabile, width=5)
             campo.pack(side="left", padx=(6, 2))
             etichetta = ttk.Label(self, text=unita)
             etichetta.pack(side="left")
@@ -63,8 +66,9 @@ class RigaMisura(ttk.Frame):
                    ).pack(side="left", padx=(4, 0))
 
     def valore(self) -> dict:
-        """Il punto come dizionario di stringhe: ora, "temp" e "vol"."""
-        return {**self.ora.valore(), "temp": self.temp.get(), "vol": self.vol.get()}
+        """Il punto come dizionario di stringhe: ora, "temp", "vol" e "aria"."""
+        return {**self.ora.valore(), "temp": self.temp.get(), "vol": self.vol.get(),
+                "aria": self.aria.get()}
 
 
 class PannelloMisure(ttk.LabelFrame):
@@ -116,7 +120,7 @@ class PannelloMisure(ttk.LabelFrame):
     def aggiungi(self, sezione: str, dati: dict | None = None, notifica: bool = True) -> None:
         """Aggiunge una riga; senza `dati` propone giorno e ora attuali."""
         riga = RigaMisura(self.contenitori[sezione],
-                          dati or {**_ora_adesso(self.giorno_oggi()), "temp": "", "vol": ""},
+                          dati or {**_ora_adesso(self.giorno_oggi()), "temp": "", "vol": "", "aria": ""},
                           lambda r, s=sezione: self._rimuovi(s, r))
         riga.pack(anchor="w", pady=1)
         self.righe[sezione].append(riga)

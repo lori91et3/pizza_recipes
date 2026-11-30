@@ -5,10 +5,11 @@ e al confronto del volume con la lievitazione prevista. Nessuna dipendenza
 dall'interfaccia.
 
 Un punto è un dizionario di stringhe, come scritte nei campi:
-    {"g": "1", "h": "16", "m": "30", "temp": "18,5", "vol": "0,85"}
-g = giorno (1 = giorno dell'impasto), h:m = ora, temp in °C, vol in litri. Temperatura e
-volume sono facoltativi (campo vuoto = non misurato); un punto senza nessuno dei due è
-ignorato; un valore non valido solleva ValueError.
+    {"g": "1", "h": "16", "m": "30", "temp": "18,5", "vol": "0,85", "aria": "22"}
+g = giorno (1 = giorno dell'impasto), h:m = ora, temp = temperatura al cuore dell'impasto
+(°C), vol = volume in litri, aria = temperatura dell'aria attorno all'impasto (°C: della
+stanza, o del frigo se il punto è in frigo). I tre valori sono facoltativi (campo vuoto = non
+misurato); un punto senza nessuno è ignorato; un valore non valido solleva ValueError.
 
 Insieme di misure (`misure`):
     {"prima": [punto, ...], "ingresso": {"g","h","m"} | None,
@@ -18,6 +19,7 @@ Insieme di misure (`misure`):
 
 import bisect
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 GIORNI_MAX = 7         #     giorni massimi di un processo (G1..G7), per misure e calendario
@@ -29,6 +31,7 @@ RMSE_ALTO = 1.0        # °C  scarto medio oltre il quale l'esponenziale semplic
 R2_BASSO = 0.8         #     R² del volume sotto il quale la forma del modello si discosta dai dati
 MIN_PUNTI_VOLUME = 3   #     punti di volume necessari per confrontarlo con il modello
 MIN_ESCURSIONE_LIEV = 0.5  # h-eq  variazione minima della lievitazione prevista tra i punti
+CALO_DOPO_PICCO = 0.03     #       calo di volume dopo il picco (frazione) oltre il quale si avvisa
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,9 @@ class MisureModello:
     dopo: list[Misura] = field(default_factory=list)
     ingresso: float | None = None
     volume: list[Misura] = field(default_factory=list)   # `temp` contiene il volume in L
+    aria_prima: list[Misura] = field(default_factory=list)   # `temp` contiene la T dell'aria
+    aria_frigo: list[Misura] = field(default_factory=list)
+    aria_dopo: list[Misura] = field(default_factory=list)
     tau_frigo: TauStima | None = None
     tau_ambiente: TauStima | None = None
     tau_dopo: TauStima | None = None
@@ -125,6 +131,29 @@ def leggi_punti(righe: list[dict], nome: str, chiave: str = "temp",
         if valore is not None:
             punti.append(Misura(ore_da_dict(d, nome), valore))
     return sorted(punti, key=lambda m: m.t)
+
+
+def profilo_aria(punti: list[Misura]) -> Callable[[float], float] | None:
+    """
+    Temperatura dell'aria nel tempo dai punti: interpolazione lineare tra un punto e il
+    successivo, costante prima del primo e dopo l'ultimo. None se non ci sono punti.
+    """
+    if not punti:
+        return None
+    punti = sorted(punti, key=lambda m: m.t)
+    ore = [m.t for m in punti]
+
+    def aria(t: float) -> float:
+        """Temperatura dell'aria all'ora assoluta `t` (h dalla mezzanotte di G1)."""
+        i = bisect.bisect_left(ore, t)
+        if i <= 0:
+            return punti[0].temp
+        if i >= len(punti):
+            return punti[-1].temp
+        a, b = punti[i - 1], punti[i]
+        return a.temp + (b.temp - a.temp) * (t - a.t) / (b.t - a.t) if b.t > a.t else b.temp
+
+    return aria
 
 
 def formatta_ora(t: float) -> str:
@@ -222,12 +251,16 @@ def da_misure(misure: dict, t_amb: float, t_frigo: float, staglio_prima_frigo: b
                          "vol", "volume non valido")
     ing_d = misure.get("ingresso")
     ingresso = ore_da_dict(ing_d, "ingresso in frigo") if ing_d else None
-    mm = MisureModello(prima=prima, frigo=frigo, dopo=dopo, ingresso=ingresso, volume=volume)
+    aria = [leggi_punti(r, n, "aria", "temperatura dell'aria non valida") for r, n in (
+        (righe_prima, "misure prima del frigo"), (righe_frigo, "misure in frigo"),
+        (righe_dopo, "misure fuori frigo"))]
+    mm = MisureModello(prima=prima, frigo=frigo, dopo=dopo, ingresso=ingresso, volume=volume,
+                       aria_prima=aria[0], aria_frigo=aria[1], aria_dopo=aria[2])
     temperature = bool(prima or frigo or dopo or ingresso is not None)
-    if not (temperature or volume):
+    if not (temperature or volume or any(aria)):
         return mm
-    if not temperature:    # solo volume
-        mm.righe = ["MISURE DI VOLUME"] + _righe_volume(mm, peso_impasto_g)
+    if not temperature:    # solo volume e/o temperatura dell'aria
+        mm.righe = ["MISURE"] + _righe_aria(mm) + _righe_volume(mm, peso_impasto_g)
         return mm
 
     mm.t_iniziale, mm.t_pre_frigo, avvisi = _t_estremi(prima, ingresso, impasto_ora)
@@ -293,7 +326,21 @@ def _report(mm: MisureModello, t_frigo: float, staglio: bool,
     if mm.tau_ambiente:
         r.append(f"  τ in ambiente da punti pre-frigo: {mm.tau_ambiente.tau:.2f} h"
                  "  (solo confronto, il modello usa un τ per oggetto)")
-    return r + _righe_volume(mm, peso_impasto_g)
+    return r + _righe_aria(mm) + _righe_volume(mm, peso_impasto_g)
+
+
+def _righe_aria(mm: MisureModello) -> list[str]:
+    """Riepilogo della temperatura dell'aria misurata, per fase."""
+    r = []
+    for nome, punti in (("prima del frigo", mm.aria_prima), ("in frigo", mm.aria_frigo),
+                        ("fuori frigo", mm.aria_dopo)):
+        if punti:
+            valori = [m.temp for m in punti]
+            intervallo = (f"{min(valori):g}" if min(valori) == max(valori)
+                          else f"{min(valori):g}-{max(valori):g}")
+            r.append(f"  Aria {nome:<15}: {_punti(len(punti))}, {intervallo} °C "
+                     "(il modello usa queste temperature, interpolate, al posto di quella fissa)")
+    return r
 
 
 def _punti(n: int) -> str:
@@ -314,7 +361,27 @@ def _righe_volume(mm: MisureModello, peso_impasto_g: float | None) -> list[str]:
     if peso_impasto_g and v1 > 0:
         r.append(f"  Volume specifico  : {v1 / (peso_impasto_g / 1000):.2f} L/kg di impasto "
                  "all'ultimo punto")
+    picco = picco_volume(mm.volume)
+    if picco:
+        massimo, calo = picco
+        r.append(f"  Picco di volume   : {massimo.temp:g} L a {formatta_ora(massimo.t)}")
+        if calo >= CALO_DOPO_PICCO:
+            r.append(f"  ! dopo il picco il volume cala del {100 * calo:.0f}%: possibile cedimento "
+                     "della rete (la tenuta si legge qui, sulle tue misure)")
     return r
+
+
+def picco_volume(volume: list[Misura]) -> tuple[Misura, float] | None:
+    """
+    (punto di volume massimo, calo massimo dopo il picco come frazione del picco).
+    None con meno di 3 punti. Il calo è 0 se dopo il picco il volume non scende.
+    """
+    if len(volume) < 3:
+        return None
+    massimo = max(volume, key=lambda m: m.temp)
+    dopo = [m.temp for m in volume if m.t > massimo.t]
+    calo = (massimo.temp - min(dopo)) / massimo.temp if dopo and massimo.temp > 0 else 0.0
+    return massimo, max(calo, 0.0)
 
 
 # --------------------------------------------------------- volume e modello
@@ -362,13 +429,23 @@ def adatta_volume(volume: list[Misura], serie: list[tuple[float, float, float, f
                              r2=1 - res / tot if tot > 0 else 1.0)
 
 
-def righe_adattamento(ad: AdattamentoVolume, peso_impasto_g: float | None) -> list[str]:
-    """Report del confronto tra volume misurato e lievitazione del modello."""
+def righe_adattamento(ad: AdattamentoVolume, peso_impasto_g: float | None,
+                      processo: dict | None = None) -> list[str]:
+    """Report del confronto tra volume misurato e lievitazione del modello. Se `processo`
+    (risultato di `simula_processo`) è dato, aggiunge il volume atteso a fine puntata, a inizio
+    appretto e alla stesura secondo la retta: traduce gli obiettivi in h-eq in litri."""
     r = ["VOLUME E LIEVITAZIONE DEL MODELLO",
          f"  V ≈ {ad.a:.2f} L {'+' if ad.b >= 0 else '−'} {abs(ad.b):.3f} L/h-eq × lievitazione   "
          f"[{ad.n} punti, scarto {ad.rmse:.3f} L, R² {ad.r2:.2f}]"]
     if peso_impasto_g and ad.a > 0:
         r.append(f"  Densità dell'impasto senza gas: {peso_impasto_g / 1000 / ad.a:.2f} kg/L")
+    if processo and ad.b > 0 and ad.a > 0:
+        punti = (("fine puntata", processo["liev_punt"]),
+                 ("inizio appretto", processo["liev_punt"] + processo["liev_frigo"]),
+                 ("stesura", processo["liev_punt"] + processo["liev_frigo"] + processo["liev_appr"]))
+        r.append("  Volume atteso secondo la retta: " + "; ".join(
+            f"{nome} {ad.volume(liev):.2f} L ({100 * ad.b * liev / ad.a:+.0f}%)"
+            for nome, liev in punti))
     if ad.b <= 0:
         r.append("  ! il volume non cresce con la lievitazione prevista dal modello")
     elif ad.r2 < R2_BASSO:

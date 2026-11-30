@@ -27,6 +27,7 @@ class Campi:
     def __init__(self) -> None:
         """Crea i contenitori vuoti delle variabili e dei gruppi di widget."""
         self.vars: dict[str, tk.Variable] = {}
+        self.predefiniti: dict[str, str | bool] = {}   # valori iniziali, per `ripristina`
         self.gruppi: dict[str, list[tk.Widget]] = {}
 
     # ------------------------------------------------------------ costruzione
@@ -51,9 +52,10 @@ class Campi:
 
     def num(self, f: tk.Widget, riga: int, chiave: str, etichetta: str,
             valore: float | None, gruppo: str | None = None) -> int:
-        """Campo numerico con etichetta; restituisce la riga successiva."""
+        """Campo numerico con etichetta; restituisce la riga successiva. Riusa la variabile
+        se esiste già (per i campi in finestre aperte a richiesta, definiti con `definisci_num`)."""
         self._etichetta(f, riga, chiave, etichetta)
-        self.vars[chiave] = tk.StringVar(value=_txt(valore))
+        self.definisci_num(chiave, valore)
         e = ttk.Entry(f, textvariable=self.vars[chiave], width=10)
         e.grid(row=riga, column=1, padx=(8, 0))
         self._registra(e, chiave, gruppo)
@@ -71,11 +73,30 @@ class Campi:
         return riga + 1
 
     def spunta(self, parent: tk.Widget, chiave: str, testo: str, valore: bool) -> ttk.Checkbutton:
-        """Crea la spunta; il chiamante la posiziona."""
-        self.vars[chiave] = tk.BooleanVar(value=valore)
+        """Crea la spunta (riusando la variabile se esiste già); il chiamante la posiziona."""
+        self.definisci_spunta(chiave, valore)
         c = ttk.Checkbutton(parent, text=testo, variable=self.vars[chiave])
         Tooltip(c, AIUTI[chiave])
         return c
+
+    def definisci_num(self, chiave: str, valore: float | None) -> None:
+        """Crea la variabile di un campo numerico (se non esiste già), senza widget."""
+        if chiave not in self.vars:
+            self.vars[chiave] = tk.StringVar(value=_txt(valore))
+            self.predefiniti[chiave] = _txt(valore)
+
+    def definisci_spunta(self, chiave: str, valore: bool) -> None:
+        """Crea la variabile di una spunta (se non esiste già), senza widget."""
+        if chiave not in self.vars:
+            self.vars[chiave] = tk.BooleanVar(value=valore)
+            self.predefiniti[chiave] = valore
+
+    def ripristina(self, chiavi: list[str]) -> None:
+        """Riporta i campi `chiavi` al loro valore iniziale (quelli senza valore iniziale noto
+        restano come sono)."""
+        for chiave in chiavi:
+            if chiave in self.predefiniti:
+                self.vars[chiave].set(self.predefiniti[chiave])
 
     def definisci_ora(self, chiave: str, ore: float) -> None:
         """Crea le variabili di un'ora (se non esistono già), senza widget: i campi

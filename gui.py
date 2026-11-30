@@ -19,16 +19,25 @@ from gui_utils import archivio
 from gui_utils.aiuti import AIUTI
 from gui_utils.barra_ingredienti import BarraIngredienti
 from gui_utils.campi import Campi
-from gui_utils.dialoghi import finestra_limiti
+from gui_utils.dialoghi import (
+    CHIAVI_COSTANTI, CHIAVI_ESITO, definisci_costanti, definisci_esito, finestra_costanti,
+    finestra_esito, finestra_limiti,
+)
 from gui_utils.grafico_andamento import GraficoAndamento
 from gui_utils.icona import imposta_icona
 from gui_utils.misure_ui import PannelloMisure
 from gui_utils.storico import Storico
 from gui_utils.timeline import Timeline
 from gui_utils.tooltip import Tooltip
+from utils.esito import righe_esito
 from utils.ingredienti import Ricetta, calcola_ingredienti, report_ingredienti
-from utils.misure import GIORNI_MAX, MisureModello, adatta_volume, da_misure, righe_adattamento
-from utils.pianificazione import Parametri, pianifica, report_piano
+from utils.misure import (
+    GIORNI_MAX, MisureModello, adatta_volume, da_misure, profilo_aria, righe_adattamento,
+)
+from utils.modello_fisico import Costanti, ProfiliAmbiente
+from utils.pianificazione import (
+    Intervalli, Parametri, pianifica, report_piano, report_sensibilita, sensibilita,
+)
 
 R0, P0 = Ricetta(), Parametri()
 
@@ -75,7 +84,7 @@ class App(ttk.Frame):
 
     # ------------------------------------------------------------ costruzione
     def _barra_prova(self) -> None:
-        """Riga in alto: data della prova, nota e pulsante "Nuova prova"."""
+        """Riga in alto: data della prova, nota e pulsanti "Nuova prova" e "Calcola"."""
         barra = ttk.Frame(self)
         barra.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
         self.lbl_prova = ttk.Label(barra, font=("Segoe UI", 10, "bold"))
@@ -89,19 +98,32 @@ class App(ttk.Frame):
         nuova = ttk.Button(barra, text="Nuova prova", command=self._nuova)
         nuova.pack(side="left", padx=(12, 0))
         Tooltip(nuova, AIUTI["nuova_prova"])
+        calcola = ttk.Button(barra, text="Calcola", command=self.calcola)
+        calcola.pack(side="left", padx=(8, 0))
+        Tooltip(calcola, AIUTI["calcola"])
 
     def _menu(self) -> None:
         """Barra dei menu: Prova (nuova, storico) e Impostazioni (limiti orari)."""
         barra = tk.Menu(self.root)
         prova = tk.Menu(barra, tearoff=False)
         prova.add_command(label="Nuova prova", command=self._nuova, accelerator="Ctrl+N")
+        prova.add_command(label="Esito della prova…", command=self._esito)
         prova.add_command(label="Storico…", command=self._storico)
         barra.add_cascade(label="Prova", menu=prova)
         impostazioni = tk.Menu(barra, tearoff=False)
+        impostazioni.add_command(label="Costanti del modello…", command=self._costanti)
         impostazioni.add_command(label="Limiti orari impasto…", command=self._limiti)
         barra.add_cascade(label="Impostazioni", menu=impostazioni)
         self.root.configure(menu=barra)
         self.root.bind("<Control-n>", lambda _e: self._nuova())
+
+    def _costanti(self) -> None:
+        """Apre la finestra delle costanti del modello (obiettivi, lievito di riferimento, Q10)."""
+        finestra_costanti(self.root, self.c)
+
+    def _esito(self) -> None:
+        """Apre la finestra dell'esito della prova (misure sul cotto e punteggi)."""
+        finestra_esito(self.root, self.c)
 
     def _limiti(self) -> None:
         """Apre la finestra dei limiti orari dell'impasto."""
@@ -132,7 +154,7 @@ class App(ttk.Frame):
         c.spunta(sx, "bloccato", "Blocca ingredienti", False).pack(anchor="w", pady=(2, 0))
 
     def _colonna_processo(self, dx: ttk.Frame) -> None:
-        """Colonna centrale: ambiente e orari, pannello delle misure, pulsante "Calcola"."""
+        """Colonna centrale: ambiente e orari e pannello delle misure."""
         c = self.c
         w_min, w_max = P0.flour_w if isinstance(P0.flour_w, tuple) else (P0.flour_w, None)
         f = c.gruppo(dx, "2) Ambiente e orari")
@@ -153,8 +175,9 @@ class App(ttk.Frame):
         # i limiti orari si modificano dal menu Impostazioni, ma restano nei dati salvati
         c.definisci_ora("ora_min", P0.ora_min)
         c.definisci_ora("ora_max", P0.ora_max)
+        definisci_costanti(c)    # costanti del modello e esito: finestre aperte dai menu
+        definisci_esito(c)
 
-        ttk.Button(dx, text="Calcola", command=self.calcola).pack(fill="x", pady=(8, 0))
 
     def _colonna_risultati(self) -> None:
         """Colonna destra: barra ingredienti, schede dei grafici e log a capo automatico."""
@@ -220,6 +243,8 @@ class App(ttk.Frame):
         totali) ricevono le date: impasto il giorno della prova, stesura dopo i giorni indicati."""
         self._applicando = True
         try:
+            # costanti ed esito mancanti nella prova (prove più vecchie o nuove): valori iniziali
+            self.c.ripristina([k for k in CHIAVI_COSTANTI + CHIAVI_ESITO if k not in p.vars])
             archivio.applica(p.vars, self.c.vars)
             if "impasto_data" not in p.vars:
                 try:
@@ -249,7 +274,8 @@ class App(ttk.Frame):
         """Salva la prova corrente e ne inizia una nuova: stesse impostazioni, senza misure,
         con l'impasto oggi e la stesura dopo lo stesso numero di giorni."""
         self._salva()
-        valori = archivio.valori(self.c.vars)
+        valori = {k: v for k, v in archivio.valori(self.c.vars).items()
+                  if not k.startswith("esito_")}     # l'esito appartiene alla prova vecchia
         impasto, stesura = self._leggi_data("impasto_data"), self._leggi_data("stesura_data")
         if impasto and stesura:
             oggi = date.today()
@@ -285,6 +311,21 @@ class App(ttk.Frame):
             tipo=v["tipo_ricetta"].get(),  # type: ignore[arg-type]
             biga_farina=n("biga_farina") / 100, biga_acqua=n("biga_acqua") / 100,
             biga_lievito=n("biga_lievito") / 100)
+
+    def _leggi_costanti(self) -> tuple[Costanti, Intervalli]:
+        """Costanti del modello e intervalli di incertezza dai campi (con controlli)."""
+        n = self.c.n
+        k = Costanti(q10_liev=n("q10_liev"), q10_matur=n("q10_matur"),
+                     puntata_target=n("obiettivo_puntata"), appretto_target=n("obiettivo_appretto"),
+                     y_rif=n("y_rif") / 100)
+        iv = Intervalli(q10_liev=(n("q10_liev_min"), n("q10_liev_max")),
+                        q10_matur=(n("q10_matur_min"), n("q10_matur_max")))
+        if min(k.puntata_target, k.appretto_target, k.y_rif, k.q10_liev, k.q10_matur) <= 0:
+            raise ValueError("obiettivi, lievito di riferimento e Q10 devono essere positivi")
+        for nome, (basso, alto) in (("lievitazione", iv.q10_liev), ("maturazione", iv.q10_matur)):
+            if not 0 < basso <= alto:
+                raise ValueError(f"intervallo del Q10 della {nome}: serve 0 < min <= max")
+        return k, iv
 
     def _leggi_parametri(self) -> Parametri:
         """Parametri del processo dai campi (senza le misure, che si aggiungono dopo)."""
@@ -324,28 +365,40 @@ class App(ttk.Frame):
                 self._mostra("\n\n".join(sezioni), errore=False)
                 return
             parametri = self._leggi_parametri()
+            costanti, intervalli = self._leggi_costanti()
             mm = da_misure(self.misure.get(), parametri.temp_amb, parametri.temp_frigo,
                            parametri.staglio_prima_frigo, parametri.impasto_ora,
                            ingredienti.peso_impasto)
             self._mostra_tau(mm, parametri.staglio_prima_frigo)
+            profili = ProfiliAmbiente(profilo_aria(mm.aria_prima), profilo_aria(mm.aria_frigo),
+                                      profilo_aria(mm.aria_dopo))
             parametri = replace(parametri, t_impasto_iniziale=mm.t_iniziale,
                                 t_impasto_pre_frigo=mm.t_pre_frigo,
-                                tau_blocco_h=mm.tau_blocco, tau_palline_h=mm.tau_palline)
+                                tau_blocco_h=mm.tau_blocco, tau_palline_h=mm.tau_palline,
+                                costanti=costanti, profili=profili)
             piano = pianifica(ingredienti, parametri)                   # parte 2
-            adattamento = None
+            adattamento, incertezza = None, []
             if piano.errori:
                 self.timeline.vuoto("Orari non realizzabili: vedi il log")
                 self.andamento.vuoto("Orari non realizzabili: vedi il log")
             else:
                 adattamento = adatta_volume(mm.volume, piano.processo["serie"],
                                             piano.tempi["impasto"])
+                incertezza = report_sensibilita(
+                    piano, sensibilita(ingredienti, parametri, piano, intervalli), intervalli)
                 self.timeline.mostra(piano, parametri.staglio_prima_frigo)
                 self.andamento.mostra(piano, mm, parametri.temp_frigo, adattamento)
             if mm.righe:
                 sezioni.append("\n".join(mm.righe))
             if adattamento:
-                sezioni.append("\n".join(righe_adattamento(adattamento, ingredienti.peso_impasto)))
+                sezioni.append("\n".join(righe_adattamento(
+                    adattamento, ingredienti.peso_impasto, piano.processo)))
+            esito = righe_esito(archivio.valori(self.c.vars))
+            if esito:
+                sezioni.append("\n".join(esito))
             sezioni.append(report_piano(parametri, piano))
+            if incertezza:
+                sezioni.append("\n".join(incertezza))
             self._mostra("\n\n".join(sezioni), errore=bool(piano.errori))
         except ZeroDivisionError:
             self._mostra("Errore: con lievito = 0 le fasi non terminano.", errore=True)

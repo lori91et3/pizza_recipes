@@ -7,11 +7,12 @@ puntata, frigo e appretto (modello_fisico) e costruisce il calendario
 e un report testuale, usati sia da `pizza.py` sia dalla GUI.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from utils.ingredienti import Ingredienti
 from utils.modello_fisico import (
-    FATTORE_FRESCO_EQ, Y_RIF, Processo, ore_maturazione_range, simula_processo,
+    COSTANTI, FATTORE_FRESCO_EQ, Costanti, Processo, ProfiliAmbiente, ore_maturazione_range,
+    simula_processo,
 )
 from utils.calcoli_tempo import FasiTempo, calcola_fasi_tempo, fmt
 
@@ -36,6 +37,31 @@ class Parametri:
     # Limiti
     ora_min: float = 8          # h   prima di questa ora dell'impasto: errore
     ora_max: float = 22         # h   dopo questa ora: errore
+    # Costanti del modello (Q10, obiettivi di puntata e appretto, lievito di riferimento)
+    costanti: Costanti = COSTANTI
+    # Temperatura dell'aria misurata nel tempo, per fase (None = temp_amb / temp_frigo costanti)
+    profili: ProfiliAmbiente = ProfiliAmbiente()
+
+
+@dataclass(frozen=True)
+class Intervalli:
+    """Intervalli di incertezza dei Q10 (min, max). Sono ampiezze scelte, non da una fonte."""
+
+    q10_liev: tuple[float, float] = (2.0, 2.5)
+    q10_matur: tuple[float, float] = (1.3, 2.2)
+
+
+@dataclass
+class Sensibilita:
+    """Risultati agli estremi degli intervalli di incertezza: (minimo, massimo) di ogni grandezza."""
+
+    ore_punt: tuple[float, float]
+    ore_appr: tuple[float, float]
+    ore_frigo: tuple[float, float]
+    liev: tuple[float, float]
+    matur: tuple[float, float]
+    scenari: int          # numero di combinazioni di Q10 calcolate
+    matur_fuori: int      # scenari con maturazione fuori dal target della farina
 
 
 @dataclass
@@ -69,8 +95,9 @@ def pianifica(ing: Ingredienti, p: Parametri) -> Piano:
     processo = simula_processo(
         durata_totale, p.temp_amb, p.temp_frigo,
         p.temp_amb if p.t_impasto_iniziale is None else p.t_impasto_iniziale,
-        lievito_fresco_eq / Y_RIF, p.tau_blocco_h, p.tau_palline_h,
-        p.staglio_prima_frigo, p.t_impasto_pre_frigo)
+        lievito_fresco_eq / p.costanti.y_rif, p.tau_blocco_h, p.tau_palline_h,
+        p.staglio_prima_frigo, p.t_impasto_pre_frigo,
+        k=p.costanti, profili=p.profili, t_impasto=p.impasto_ora)
 
     tempi = calcola_fasi_tempo(p.impasto_ora, p.stesura_ora, p.giorni_totali,
                                processo['ore_punt'], processo['ore_appr'])
@@ -97,7 +124,7 @@ def pianifica(ing: Ingredienti, p: Parametri) -> Piano:
     if p.tau_blocco_h == 0 or p.tau_palline_h == 0:
         note.append("costanti di tempo non misurate (0): la temperatura dell'impasto cambia di colpo")
     if ore_frigo < 12:
-        note.append(f"frigo solo {ore_frigo:.1f} h: anticipa IMPASTO_ORA per allungarlo")
+        note.append(f"frigo solo {ore_frigo:.1f} h: anticipa l'impasto per allungarlo")
     if p.temp_amb >= 24:
         note.append(f"fa caldo ({p.temp_amb:.0f}°C): tieni d'occhio la puntata")
 
@@ -105,11 +132,66 @@ def pianifica(ing: Ingredienti, p: Parametri) -> Piano:
                  mat_min, mat_max, w_ok, errori, note)
 
 
+def sensibilita(ing: Ingredienti, p: Parametri, piano: Piano,
+                intervalli: Intervalli = Intervalli()) -> Sensibilita:
+    """
+    Ripete il calcolo agli estremi degli intervalli dei Q10 (e al valore usato) e raccoglie
+    minimo e massimo di durate, lievitazione e maturazione. Le grandezze sono monotone nei
+    Q10, quindi gli estremi si trovano negli angoli dell'intervallo.
+    """
+    k = p.costanti
+    combinazioni = {(a, b) for a in intervalli.q10_liev for b in intervalli.q10_matur}
+    combinazioni.add((k.q10_liev, k.q10_matur))
+    risultati = [piano if (a, b) == (k.q10_liev, k.q10_matur) else
+                 pianifica(ing, replace(p, costanti=replace(k, q10_liev=a, q10_matur=b)))
+                 for a, b in sorted(combinazioni)]
+
+    def estremi(valori: list[float]) -> tuple[float, float]:
+        """(minimo, massimo) dei valori."""
+        return min(valori), max(valori)
+
+    fuori = sum(1 for r in risultati if not piano.mat_min <= r.matur_tot <= piano.mat_max)
+    return Sensibilita(
+        ore_punt=estremi([r.processo['ore_punt'] for r in risultati]),
+        ore_appr=estremi([r.processo['ore_appr'] for r in risultati]),
+        ore_frigo=estremi([r.tempi['ore_frigo'] for r in risultati]),
+        liev=estremi([r.liev_tot for r in risultati]),
+        matur=estremi([r.matur_tot for r in risultati]),
+        scenari=len(risultati), matur_fuori=fuori)
+
+
+def report_sensibilita(piano: Piano, s: Sensibilita, intervalli: Intervalli) -> list[str]:
+    """Righe del log con i risultati agli estremi degli intervalli di incertezza."""
+    def riga(nome: str, estremo: tuple[float, float], unita: str, nominale: float) -> str:
+        """Una riga 'nome: min-max unità (nominale ...)'."""
+        return f"  {nome:<13}: {estremo[0]:.1f}-{estremo[1]:.1f} {unita}  (nominale {nominale:.1f})"
+
+    pr = piano.processo
+    r = ["INCERTEZZA (risultati agli estremi dei Q10)",
+         f"  Q10 lievitazione {intervalli.q10_liev[0]:.1f}-{intervalli.q10_liev[1]:.1f}, "
+         f"Q10 maturazione {intervalli.q10_matur[0]:.1f}-{intervalli.q10_matur[1]:.1f}: ampiezze scelte, "
+         "non da una fonte verificata",
+         riga("Puntata", s.ore_punt, "h", pr['ore_punt']),
+         riga("Appretto", s.ore_appr, "h", pr['ore_appr']),
+         riga("Frigo", s.ore_frigo, "h", piano.tempi['ore_frigo']),
+         riga("Lievitazione", s.liev, "h-eq", piano.liev_tot),
+         riga("Maturazione", s.matur, "h-eq", piano.matur_tot)
+         + f"; target {piano.mat_min}-{piano.mat_max}"]
+    if s.matur_fuori == 0:
+        r.append("  -> la maturazione resta nel target in tutti gli scenari")
+    else:
+        r.append(f"  ! in {s.matur_fuori} scenari su {s.scenari} la maturazione esce dal target: "
+                 "il giudizio sul processo dipende dai Q10")
+    return r
+
+
 def report_piano(p: Parametri, piano: Piano) -> str:
     """Testo del report (calendario, maturazione, lievitazione, note)."""
     pr, t = piano.processo, piano.tempi
+    amb = "misurata" if (p.profili.puntata or p.profili.appretto) else f"{p.temp_amb:.0f}°C"
+    frigo = "misurata" if p.profili.frigo else f"{p.temp_frigo:.0f}°C"
     out = ["=" * 60,
-           f"PIANIFICAZIONE  (T amb={p.temp_amb:.0f}°C, frigo={p.temp_frigo:.0f}°C)",
+           f"PIANIFICAZIONE  (T amb={amb}, frigo={frigo})",
            "=" * 60]
 
     if piano.errori:
@@ -120,10 +202,10 @@ def report_piano(p: Parametri, piano: Piano) -> str:
 
     out += [
         "\nFASI A TEMPERATURA AMBIENTE:",
-        f"  Puntata + pieghe (G1): {pr['ore_punt']:4.1f} h a {p.temp_amb:.0f}°C"
+        f"  Puntata + pieghe (G1): {pr['ore_punt']:4.1f} h a {amb}"
         + ("  (saltata: >35°C)" if pr['ore_punt'] == 0 else ""),
-        f"  Appretto palline (G3): {pr['ore_appr']:4.1f} h a {p.temp_amb:.0f}°C",
-        f"  Frigo che ne risulta : {t['ore_frigo']:4.1f} h a {p.temp_frigo:.0f}°C",
+        f"  Appretto palline (G3): {pr['ore_appr']:4.1f} h a {amb}",
+        f"  Frigo che ne risulta : {t['ore_frigo']:4.1f} h a {frigo}",
         "\nCALENDARIO:",
         f"  Impasto     {fmt(t['impasto'])}  (pieghe ogni 30 min)",
         f"  In frigo    {fmt(t['frigo_start'])}"
@@ -136,10 +218,10 @@ def report_piano(p: Parametri, piano: Piano) -> str:
     ]
     if piano.matur_tot < piano.mat_min:
         out.append(f"  -> poca: {piano.mat_min - piano.matur_tot:.1f} h-eq sotto il minimo "
-                   f"({piano.mat_min}); anticipa IMPASTO_ORA o usa farina più debole")
+                   f"({piano.mat_min}); anticipa l'impasto o usa farina più debole")
     elif piano.matur_tot > piano.mat_max:
         out.append(f"  -> troppa: {piano.matur_tot - piano.mat_max:.1f} h-eq sopra il massimo "
-                   f"({piano.mat_max}); posticipa IMPASTO_ORA o usa farina più forte")
+                   f"({piano.mat_max}); posticipa l'impasto o usa farina più forte")
     elif piano.w_ok:
         out.append(f"  -> maturazione nel range per questa farina fino al W {piano.w_ok[-1]:g}")
     else:

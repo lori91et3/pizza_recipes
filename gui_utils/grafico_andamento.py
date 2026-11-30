@@ -17,12 +17,13 @@ from utils.pianificazione import Piano
 SFONDO = "#fafafa"
 SX, DX = 56, 56
 H_PANNELLO = 118
-Y1 = 26                          # alto del pannello della temperatura
-Y2 = Y1 + H_PANNELLO + 44        # alto del pannello del volume
+Y1 = 44                          # alto del pannello della temperatura
+Y2 = Y1 + H_PANNELLO + 50        # alto del pannello del volume
+RIGA_LEGENDA = 15                # altezza di una riga di legenda (la legenda va a capo)
 ALTEZZA = Y2 + H_PANNELLO + 34
 FASI = {"Puntata": "#fbe7cc", "Frigo": "#dcecf8", "Appretto": "#dff0df"}
 C_MODELLO, C_PRIMA, C_FRIGO, C_DOPO = "#555555", "#e08a1e", "#2b7bbf", "#3a9a4a"
-C_VOLUME, C_GAS, C_MATUR = "#7b3fa0", "#1b9e77", "#a6761d"
+C_VOLUME, C_GAS, C_MATUR, C_ARIA = "#7b3fa0", "#1b9e77", "#a6761d", "#8a8a8a"
 
 
 def _passo(span: float, n: int = 4) -> float:
@@ -75,7 +76,8 @@ class GraficoAndamento(tk.Canvas):
         tempi, serie = piano.tempi, piano.processo["serie"]
         t_imp = tempi["impasto"]
         punti_t = mm.prima + mm.frigo + mm.dopo
-        tutti = [t_imp, tempi["stesura"]] + [p.t for p in punti_t + mm.volume]
+        punti_aria = mm.aria_prima + mm.aria_frigo + mm.aria_dopo
+        tutti = [t_imp, tempi["stesura"]] + [p.t for p in punti_t + mm.volume + punti_aria]
         if mm.ingresso is not None:
             tutti.append(mm.ingresso)
         t0, t1 = min(tutti), max(tutti)
@@ -89,7 +91,7 @@ class GraficoAndamento(tk.Canvas):
         campioni = serie[::passo] + [serie[-1]]
 
         # sfondo: cornici, fasi e griglia del tempo (sotto le curve)
-        temps = [s[1] for s in campioni] + [p.temp for p in punti_t] + [t_frigo]
+        temps = [s[1] for s in campioni] + [p.temp for p in punti_t + punti_aria] + [t_frigo]
         py1 = self._riquadro(Y1, min(temps) - 1, max(temps) + 1, "sx")
         eq_max = max(max(s[2] for s in campioni), max(s[3] for s in campioni)) * 1.08 or 1.0
         py_eq = self._riquadro(Y2, 0, eq_max, "dx")
@@ -99,11 +101,15 @@ class GraficoAndamento(tk.Canvas):
 
         # --- pannello 1: temperatura
         self._linea([(px(t_imp + s[0]), py1(s[1])) for s in campioni], C_MODELLO, 2)
+        self._punti(punti_aria, C_ARIA, px, py1, "rombo")
         for lista, colore in ((mm.prima, C_PRIMA), (mm.frigo, C_FRIGO), (mm.dopo, C_DOPO)):
             self._punti(lista, colore, px, py1)
-        self._legenda(Y1 - 16, [(C_MODELLO, "─", "Temperatura impasto (°C): modello"),
-                                (C_PRIMA, "●", "misurata prima del frigo"),
-                                (C_FRIGO, "●", "in frigo"), (C_DOPO, "●", "fuori frigo")])
+        voci_t = [(C_MODELLO, "─", "Temperatura impasto (°C): modello"),
+                  (C_PRIMA, "●", "misurata prima del frigo"),
+                  (C_FRIGO, "●", "in frigo"), (C_DOPO, "●", "fuori frigo")]
+        if punti_aria:
+            voci_t.append((C_ARIA, "◆", "aria misurata"))
+        self._legenda(Y1 - 34, voci_t)
 
         # --- pannello 2: volume (sinistra) e modello (destra)
         self._linea([(px(t_imp + s[0]), py_eq(s[2])) for s in campioni], C_GAS, 2)
@@ -114,7 +120,7 @@ class GraficoAndamento(tk.Canvas):
         else:
             self.create_text(SX + larg / 2, Y2 + 12, font=self.f, fill="#888888",
                              text="nessuna misura di volume (scrivila nei punti)")
-        self._legenda(Y2 - 16, voci)
+        self._legenda(Y2 - 34, voci)
 
         if mm.ingresso is not None:    # ingresso in frigo
             for y in (Y1, Y2):
@@ -141,7 +147,7 @@ class GraficoAndamento(tk.Canvas):
                         C_VOLUME, 1, tratteggio=(4, 3))
             voci.insert(0, (C_VOLUME, "┄", f"V = {adatt.a:.2f} + {adatt.b:.3f}·L"))
         self._linea([(px(p.t), py_v(p.temp)) for p in mm.volume], C_VOLUME, 1)
-        self._punti(mm.volume, C_VOLUME, px, py_v, quadrati=True)
+        self._punti(mm.volume, C_VOLUME, px, py_v, "quadrato")
         voci.insert(0, (C_VOLUME, "■", "volume misurato (L)"))
 
     def _riquadro(self, y: float, lo: float, hi: float,
@@ -182,21 +188,30 @@ class GraficoAndamento(tk.Canvas):
                              dash=tratteggio)
 
     def _punti(self, punti: list[Misura], colore: str, px: Callable[[float], float],
-               py: Callable[[float], float], quadrati: bool = False) -> None:
-        """Marcatori (cerchi o quadrati) per i punti misurati."""
+               py: Callable[[float], float], forma: str = "cerchio") -> None:
+        """Marcatori ("cerchio", "quadrato" o "rombo") per i punti misurati."""
         for p in punti:
             x, y = px(p.t), py(p.temp)
-            forma = self.create_rectangle if quadrati else self.create_oval
-            forma(x - 4, y - 4, x + 4, y + 4, fill=colore, outline="#ffffff")
+            if forma == "rombo":
+                self.create_polygon(x, y - 5, x + 5, y, x, y + 5, x - 5, y, fill=colore,
+                                    outline="#ffffff")
+            elif forma == "quadrato":
+                self.create_rectangle(x - 4, y - 4, x + 4, y + 4, fill=colore, outline="#ffffff")
+            else:
+                self.create_oval(x - 4, y - 4, x + 4, y + 4, fill=colore, outline="#ffffff")
 
     def _legenda(self, y: float, voci: list[tuple[str, str, str]]) -> None:
-        """Legenda in una riga a quota y: (colore, simbolo, testo) per ogni voce."""
+        """Legenda a partire dalla quota y: (colore, simbolo, testo) per ogni voce; va a
+        capo su una nuova riga quando non c'è più spazio."""
         x = SX
         for colore, simbolo, testo in voci:
+            larghezza = self.f.measure(simbolo) + 3 + self.f.measure(testo)
+            if x > SX and x + larghezza > self._larg - 8:
+                x, y = SX, y + RIGA_LEGENDA
             self.create_text(x, y, anchor="w", text=simbolo, fill=colore, font=self.f)
-            x += self.f.measure(simbolo) + 3
-            self.create_text(x, y, anchor="w", text=testo, fill="#333333", font=self.f)
-            x += self.f.measure(testo) + 14
+            self.create_text(x + self.f.measure(simbolo) + 3, y, anchor="w", text=testo,
+                             fill="#333333", font=self.f)
+            x += larghezza + 14
 
     def _asse_x(self, px: Callable[[float], float], t0: float, t1: float) -> None:
         """Asse del tempo sotto il pannello del volume, con griglia verticale in entrambi."""

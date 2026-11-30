@@ -48,6 +48,11 @@ AIUTI: dict[str, str] = {
                     "l'ultima quella all'ingresso in frigo. Misura sempre nello stesso punto.",
     "valore_temp": "Temperatura al cuore dell'impasto in °C, misurata con la sonda sempre "
                    "nello stesso punto. Lascia vuoto se non l'hai misurata.",
+    "valore_aria": "Temperatura dell'aria attorno all'impasto in quel momento, in °C: della "
+                   "stanza (prima e fuori dal frigo) o del frigo (in frigo). Se la scrivi, il "
+                   "modello usa queste temperature al posto di quella fissa del modulo per "
+                   "quella fase, interpolando tra un punto e l'altro. Lascia vuoto per usare "
+                   "la temperatura fissa.",
     "valore_volume": "Volume dell'impasto in litri (per esempio in un contenitore graduato). "
                      "Lascia vuoto se non l'hai misurato. Non serve per τ: compare nel grafico "
                      "'Andamento' e nel confronto con la lievitazione prevista dal modello.",
@@ -62,12 +67,50 @@ AIUTI: dict[str, str] = {
     "misure_dopo": "Punti misurati dopo il frigo, durante l'appretto (temperatura e volume). Le "
                    "temperature, se salgono dal freddo verso l'ambiente, danno il τ delle "
                    "palline per il riscaldamento. Premi + per aggiungerne uno.",
+    "obiettivo_puntata": "Quanta lievitazione deve compiere l'impasto prima del frigo, in "
+                         "ore-equivalenti (h-eq). 1 h-eq = il lavoro che un impasto con il lievito "
+                         "di riferimento compie in 1 ora a 20 °C. È una convenzione, non una "
+                         "misura. Predefinito 2.",
+    "obiettivo_appretto": "Quanta lievitazione devono compiere le palline dopo il frigo, prima "
+                          "di stendere, in h-eq. Convenzione, non misura. Predefinito 4.",
+    "y_rif": "Dose di lievito fresco (% sulla farina) a cui 1 h-eq vale 1 ora reale a 20 °C. "
+             "Convenzione: contano solo i prodotti obiettivo × lievito di riferimento, quindi "
+             "raddoppiarlo equivale a raddoppiare gli obiettivi. Con più lievito le ore reali "
+             "si accorciano in proporzione. Predefinito 0,21.",
+    "q10_liev": "Fattore per cui si moltiplica la velocità di lievitazione ogni +10 °C. Stima, "
+                "non un dato misurato qui. Valore usato nel calcolo principale (predefinito 2,2).",
+    "q10_liev_min": "Estremo basso dell'intervallo di incertezza del Q10 della lievitazione "
+                    "(predefinito 2,0). Serve solo all'analisi di incertezza nel log.",
+    "q10_liev_max": "Estremo alto dell'intervallo di incertezza del Q10 della lievitazione "
+                    "(predefinito 2,5).",
+    "q10_matur": "Fattore per cui si moltiplica la velocità di maturazione ogni +10 °C. La "
+                 "maturazione è la somma di più processi: stima grezza. Valore usato nel calcolo "
+                 "principale (predefinito 1,5).",
+    "q10_matur_min": "Estremo basso dell'intervallo di incertezza del Q10 della maturazione "
+                     "(predefinito 1,3).",
+    "q10_matur_max": "Estremo alto dell'intervallo di incertezza del Q10 della maturazione "
+                     "(predefinito 2,2: i Q10 di reazioni enzimatiche sono spesso vicini a 2).",
+    "esito_peso": "Peso del pezzo cotto in grammi (per esempio un pezzo di cornicione). Con il "
+                  "volume dà il volume specifico, una misura oggettiva della leggerezza.",
+    "esito_volume": "Volume del pezzo cotto in mL, per spostamento: il pezzo in un contenitore "
+                    "graduato pieno di semi o riso, o in un contenitore di cui conosci il "
+                    "volume. Sempre con lo stesso metodo.",
+    "esito_alveolatura": "Punteggio da 1 a 9 (soggettivo) per l'alveolatura. Per confronti "
+                         "affidabili assaggia alla cieca e un solo assaggio non basta.",
+    "esito_consistenza": "Punteggio da 1 a 9 (soggettivo) per la consistenza.",
+    "esito_sapore": "Punteggio da 1 a 9 (soggettivo) per il sapore.",
+    "esito_digeribilita": "Punteggio da 1 a 9 (soggettivo) per la digeribilità. A casa non si "
+                          "può misurare: tienilo solo come annotazione.",
+    "esito_collasso": "Spunta se l'impasto è ceduto (si è sgonfiato). Il calo di volume dopo il "
+                      "picco si vede anche dalle misure di volume.",
     "tau_stimato": "Costante di tempo τ stimata dalle misure: dopo τ ore l'impasto ha percorso "
                    "circa il 63% della distanza dalla temperatura del frigo. È calcolata, non "
                    "va inserita. Senza misure il modello assume 0 (cambio istantaneo). Se "
                    "'Staglio prima del frigo' è spuntato vale per le palline, altrimenti per il blocco.",
     "nota_prova": "Nota libera su questa prova (farina, ambiente, impressioni...). Compare "
                   "nello storico.",
+    "calcola": "Ricalcola ingredienti e tempistiche con i valori attuali (scorciatoia: Invio). "
+               "Il programma salva la prova a ogni calcolo.",
     "nuova_prova": "Chiude la prova corrente (resta salvata nello storico) e ne inizia una "
                    "nuova con le stesse impostazioni ma senza misure. Usala ogni nuovo giorno "
                    "di lavoro.",
