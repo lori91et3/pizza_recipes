@@ -18,6 +18,8 @@ from utils.calcoli_tempo import FasiTempo, calcola_fasi_tempo, fmt
 
 @dataclass(frozen=True)
 class Parametri:
+    """Ambiente, orari, misure e limiti del processo (valori predefiniti per la GUI)."""
+
     temp_amb: float = 19.5      # °C  temperatura ambiente
     temp_frigo: float = 4.0     # °C  temperatura del frigo
     # W della farina: valore singolo oppure range (min, max) del produttore
@@ -38,6 +40,8 @@ class Parametri:
 
 @dataclass
 class Piano:
+    """Risultato di `pianifica`: simulazione, calendario, maturazione, errori e note."""
+
     durata_totale: float
     processo: Processo
     tempi: FasiTempo
@@ -48,6 +52,12 @@ class Piano:
     w_ok: list[float]
     errori: list[str] = field(default_factory=list)
     note: list[str] = field(default_factory=list)
+
+
+def _hm(ore: float) -> str:
+    """Ore decimali -> 'H:MM'."""
+    minuti = round(ore * 60)
+    return f"{minuti // 60}:{minuti % 60:02d}"
 
 
 def pianifica(ing: Ingredienti, p: Parametri) -> Piano:
@@ -76,10 +86,12 @@ def pianifica(ing: Ingredienti, p: Parametri) -> Piano:
     ore_frigo = tempi['ore_frigo']
     errori = []
     if not (p.ora_min <= p.impasto_ora <= p.ora_max):
-        errori.append(f"IMPASTO_ORA={p.impasto_ora} fuori finestra {p.ora_min}-{p.ora_max}.")
+        errori.append(f"Ora dell'impasto {_hm(p.impasto_ora)} fuori dalla finestra "
+                      f"{_hm(p.ora_min)}-{_hm(p.ora_max)}.")
     if ore_frigo < 0:
-        errori.append(f"Frigo negativo ({ore_frigo:.1f} h): puntata + appretto non stanno "
-                      "nello span. Riduci PUNTATA_TARGET o APPRETTO_TARGET.")
+        errori.append(f"Frigo negativo ({ore_frigo:.1f} h): puntata e appretto non stanno tra "
+                      "impasto e stesura. Anticipa l'impasto, posticipa la stesura o aggiungi "
+                      "un giorno.")
 
     note = []
     if p.tau_blocco_h == 0 or p.tau_palline_h == 0:

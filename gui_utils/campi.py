@@ -22,28 +22,33 @@ class Campi:
     """Raccoglie le variabili dei campi e i gruppi di widget da abilitare o disabilitare."""
 
     def __init__(self) -> None:
+        """Crea i contenitori vuoti delle variabili e dei gruppi di widget."""
         self.vars: dict[str, tk.Variable] = {}
         self.gruppi: dict[str, list[tk.Widget]] = {}
 
     # ------------------------------------------------------------ costruzione
     @staticmethod
     def gruppo(parent: tk.Widget, titolo: str) -> ttk.LabelFrame:
+        """Crea un riquadro con titolo dentro `parent`."""
         f = ttk.LabelFrame(parent, text=titolo, padding=6)
         f.pack(fill="x", pady=(0, 6))
         return f
 
     def _registra(self, w: tk.Widget, chiave: str, gruppo: str | None) -> None:
+        """Aggiunge il suggerimento al widget e lo mette nel gruppo (se dato)."""
         Tooltip(w, AIUTI[chiave])
         if gruppo:
             self.gruppi.setdefault(gruppo, []).append(w)
 
     def _etichetta(self, f: tk.Widget, riga: int, chiave: str, testo: str) -> None:
+        """Crea l'etichetta del campo `chiave` con il suo suggerimento."""
         lbl = ttk.Label(f, text=testo)
         lbl.grid(row=riga, column=0, sticky="w")
         Tooltip(lbl, AIUTI[chiave])
 
     def num(self, f: tk.Widget, riga: int, chiave: str, etichetta: str,
             valore: float | None, gruppo: str | None = None) -> int:
+        """Campo numerico con etichetta; restituisce la riga successiva."""
         self._etichetta(f, riga, chiave, etichetta)
         self.vars[chiave] = tk.StringVar(value=_txt(valore))
         e = ttk.Entry(f, textvariable=self.vars[chiave], width=10)
@@ -53,6 +58,7 @@ class Campi:
 
     def combo(self, f: tk.Widget, riga: int, chiave: str, etichetta: str, valore: str,
               valori: list[str], gruppo: str | None = None) -> int:
+        """Campo a scelta con etichetta; restituisce la riga successiva."""
         self._etichetta(f, riga, chiave, etichetta)
         self.vars[chiave] = tk.StringVar(value=valore)
         c = ttk.Combobox(f, textvariable=self.vars[chiave], values=valori,
@@ -68,12 +74,18 @@ class Campi:
         Tooltip(c, AIUTI[chiave])
         return c
 
+    def definisci_ora(self, chiave: str, ore: float) -> None:
+        """Crea le variabili di un'ora (se non esistono già), senza widget: i campi
+        possono stare in una finestra aperta solo a richiesta e il valore resta salvato."""
+        if chiave + "_h" not in self.vars:
+            h, m = _hm(ore)
+            self.vars[chiave + "_h"] = tk.StringVar(value=h)
+            self.vars[chiave + "_m"] = tk.StringVar(value=m)
+
     def ora(self, f: tk.Widget, riga: int, chiave: str, etichetta: str, ore: float) -> int:
-        """Ora del giorno in due blocchi: ore e minuti."""
+        """Ora del giorno in due blocchi: ore e minuti (riusa le variabili esistenti)."""
         self._etichetta(f, riga, chiave, etichetta)
-        h, m = _hm(ore)
-        self.vars[chiave + "_h"] = tk.StringVar(value=h)
-        self.vars[chiave + "_m"] = tk.StringVar(value=m)
+        self.definisci_ora(chiave, ore)
         box = ttk.Frame(f)
         box.grid(row=riga, column=1, padx=(8, 0), sticky="w")
         for sfx, massimo in (("_h", 23), ("_m", 59)):
@@ -87,6 +99,7 @@ class Campi:
 
     # ----------------------------------------------------------------- stati
     def abilita(self, gruppo: str, attivo: bool) -> None:
+        """Abilita o disabilita tutti i widget del gruppo."""
         for w in self.gruppi.get(gruppo, []):
             if isinstance(w, ttk.Combobox):
                 w.configure(state="readonly" if attivo else "disabled")
@@ -95,6 +108,7 @@ class Campi:
 
     # --------------------------------------------------------------- lettura
     def n(self, chiave: str, opzionale: bool = False) -> float | None:
+        """Numero dal campo `chiave` (virgola ammessa); se vuoto None con `opzionale`, altrimenti ValueError."""
         s = str(self.vars[chiave].get()).strip().replace(",", ".")
         if not s:
             if opzionale:

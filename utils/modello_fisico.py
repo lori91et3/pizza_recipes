@@ -61,6 +61,8 @@ def f_matur(temp: float) -> float:
 
 
 class Processo(TypedDict):
+    """Risultato di `simula_processo`: durate, lievitazione, maturazione e andamento."""
+
     ore_punt: float     # h reali di puntata
     ore_frigo: float    # h reali di frigo (negativo = non realizzabile)
     ore_appr: float     # h reali di appretto
@@ -68,17 +70,22 @@ class Processo(TypedDict):
     liev_frigo: float   # h-eq di lievitazione in frigo
     liev_appr: float    # h-eq di lievitazione in appretto
     matur: float        # h-eq di maturazione totale (puntata + frigo + appretto)
+    # Andamento: (h dall'impasto, T impasto °C, lievitazione cumulata h-eq, maturazione cumulata h-eq)
+    # a passi di DT_H. Vuoto se il processo non è realizzabile (frigo negativo).
+    serie: list[tuple[float, float, float, float]]
 
 
 def _integra(t_iniz: float, t_env: float, tau: float, lievito_rel: float,
-             durata: float | None = None,
-             target_liev: float | None = None) -> tuple[float, float, float, float]:
+             durata: float | None = None, target_liev: float | None = None,
+             traccia: list[tuple[float, float, float, float]] | None = None,
+             ) -> tuple[float, float, float, float]:
     """
     Fa evolvere un impasto a passi di DT_H in un ambiente a temperatura t_env.
 
     La temperatura dell'impasto tende a t_env con costante di tempo tau
     (tau = 0: cambio istantaneo). Si ferma dopo `durata` ore oppure quando la
-    lievitazione raggiunge `target_liev`.
+    lievitazione raggiunge `target_liev`. Se data, `traccia` riceve a ogni passo
+    (ore, temperatura, lievitazione, maturazione) della fase.
 
     Returns:
         (ore effettive, temperatura finale dell'impasto, lievitazione, maturazione)
@@ -97,11 +104,35 @@ def _integra(t_iniz: float, t_env: float, tau: float, lievito_rel: float,
             dt, dl, dm = dt * frac, dl * frac, dm * frac
             t_new = t_env + (t - t_env) * (math.exp(-dt / tau) if tau > 0 else 0.0)
             ore, liev, matur, t = ore + dt, liev + dl, matur + dm, t_new
+            if traccia is not None:
+                traccia.append((ore, t, liev, matur))
             break
         ore, liev, matur, t = ore + dt, liev + dl, matur + dm, t_new
+        if traccia is not None:
+            traccia.append((ore, t, liev, matur))
     else:
         raise ValueError("lievitazione obiettivo non raggiunta")
     return ore, t, liev, matur
+
+
+def _serie(fasi: list[tuple[float | None, float, float, float]], t_iniziale: float,
+          lievito_rel: float) -> list[tuple[float, float, float, float]]:
+    """
+    Andamento nel tempo concatenando le fasi (T di partenza, T ambiente, tau, durata).
+    T di partenza None = la temperatura raggiunta alla fine della fase precedente.
+    """
+    serie = [(0.0, t_iniziale, 0.0, 0.0)]
+    t_cur, ore0, liev0, matur0 = t_iniziale, 0.0, 0.0, 0.0
+    for t_start, t_env, tau, durata in fasi:
+        if durata <= 0:
+            continue
+        traccia: list[tuple[float, float, float, float]] = []
+        _integra(t_cur if t_start is None else t_start, t_env, tau, lievito_rel,
+                 durata=durata, traccia=traccia)
+        serie += [(ore0 + o, t, liev0 + lv, matur0 + m) for o, t, lv, m in traccia]
+        ore0 += durata
+        t_cur, liev0, matur0 = traccia[-1][1], liev0 + traccia[-1][2], matur0 + traccia[-1][3]
+    return serie
 
 
 def simula_processo(durata_totale: float, temp_amb: float, temp_frigo: float,
@@ -159,6 +190,11 @@ def simula_processo(durata_totale: float, temp_amb: float, temp_frigo: float,
                 hi = mid
         ore_appr = hi
     liev_frigo, liev_appr, matur_fa = frigo_e_appretto(min(ore_appr, d_max))
+    serie = []
+    if durata_totale - ore_punt - ore_appr >= 0:
+        serie = _serie([(temp_iniziale, temp_amb, tau_blocco, ore_punt),
+                        (t_in, temp_frigo, tau_frigo, durata_totale - ore_punt - ore_appr),
+                        (None, temp_amb, tau_palline, ore_appr)], temp_iniziale, lievito_rel)
     return {
         'ore_punt': ore_punt,
         'ore_frigo': durata_totale - ore_punt - ore_appr,
@@ -167,6 +203,7 @@ def simula_processo(durata_totale: float, temp_amb: float, temp_frigo: float,
         'liev_frigo': liev_frigo,
         'liev_appr': liev_appr,
         'matur': matur_punt + matur_fa,
+        'serie': serie,
     }
 
 

@@ -40,15 +40,36 @@ AIUTI: dict[str, str] = {
     "staglio": "Se spuntato, le palline si formano a fine puntata e vanno in frigo già "
                "separate. Altrimenti l'impasto sta in frigo in blocco unico e lo staglio si "
                "fa dopo il frigo. Il blocco si raffredda più lentamente delle palline.",
-    "t_impasto_iniziale": "Temperatura al cuore dell'impasto appena finito di impastare, in °C. "
-                          "Vuoto = si assume la temperatura ambiente.",
-    "t_impasto_pre_frigo": "Temperatura al cuore subito prima di metterlo in frigo, in °C. "
-                           "Se la dai sostituisce quella prevista dal modello. Vuoto = prevista.",
-    "tau_blocco_h": "Costante di tempo del blocco unico in frigo, in ore: dopo questo tempo "
-                    "l'impasto ha percorso circa il 63% della distanza dalla temperatura del "
-                    "frigo. Si ricava da due misure al cuore in frigo. 0 = cambio istantaneo.",
-    "tau_palline_h": "Come sopra, per le palline. Serve anche per il riscaldamento durante "
-                     "l'appretto. 0 = cambio istantaneo.",
+    "misure_prima": "Punti misurati tra la fine dell'impastatura e l'ingresso in frigo. Premi + "
+                    "per aggiungerne uno: propone giorno e ora attuali (G1 = giorno "
+                    "dell'impasto). Di ogni punto si scrivono temperatura al cuore (°C) e volume "
+                    "(litri), anche uno solo dei due. La prima temperatura è quella iniziale, "
+                    "l'ultima quella all'ingresso in frigo. Misura sempre nello stesso punto.",
+    "valore_temp": "Temperatura al cuore dell'impasto in °C, misurata con la sonda sempre "
+                   "nello stesso punto. Lascia vuoto se non l'hai misurata.",
+    "valore_volume": "Volume dell'impasto in litri (per esempio in un contenitore graduato). "
+                     "Lascia vuoto se non l'hai misurato. Non serve per τ: compare nel grafico "
+                     "'Andamento' e nel confronto con la lievitazione prevista dal modello.",
+    "ingresso_frigo": "Registra data e ora attuali come momento in cui metti l'impasto in "
+                      "frigo. È l'inizio del raffreddamento: la temperatura all'ingresso è "
+                      "l'ultima misura prima del frigo, fatta poco prima.",
+    "ingresso_modifica": "Cambia giorno, ora e minuti dell'ingresso in frigo, oppure "
+                         "rimuovi la registrazione.",
+    "misure_frigo": "Punti misurati mentre l'impasto è in frigo (temperatura e volume). Più "
+                    "punti, e più distanti nel tempo, danno una stima di τ migliore. Premi + "
+                    "per aggiungerne uno con giorno e ora attuali.",
+    "misure_dopo": "Punti misurati dopo il frigo, durante l'appretto (temperatura e volume). Le "
+                   "temperature, se salgono dal freddo verso l'ambiente, danno il τ delle "
+                   "palline per il riscaldamento. Premi + per aggiungerne uno.",
+    "tau_stimato": "Costante di tempo τ stimata dalle misure: dopo τ ore l'impasto ha percorso "
+                   "circa il 63% della distanza dalla temperatura del frigo. È calcolata, non "
+                   "va inserita. Senza misure il modello assume 0 (cambio istantaneo). Se "
+                   "'Staglio prima del frigo' è spuntato vale per le palline, altrimenti per il blocco.",
+    "nota_prova": "Nota libera su questa prova (farina, ambiente, impressioni...). Compare "
+                  "nello storico.",
+    "nuova_prova": "Chiude la prova corrente (resta salvata nello storico) e ne inizia una "
+                   "nuova con le stesse impostazioni ma senza misure. Usala ogni nuovo giorno "
+                   "di lavoro.",
     "ora_min": "Prima di quest'ora l'ora dell'impasto è segnalata come errore.",
     "ora_max": "Dopo quest'ora l'ora dell'impasto è segnalata come errore.",
 }
